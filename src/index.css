@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #090b12;
+    font-family: var(--font-sans);
+    color: #f1f5f9;
+  }
+}
+
+/* Atlas celestial backdrop */
+.atlas-canvas-bg {
+  background-color: #090b12;
+  background-image:
+    radial-gradient(ellipse 65% 55% at 22% 28%, rgba(244, 114, 182, 0.08), transparent 65%),
+    radial-gradient(ellipse 55% 48% at 78% 24%, rgba(52, 211, 153, 0.075), transparent 62%),
+    radial-gradient(ellipse 50% 45% at 70% 78%, rgba(56, 189, 248, 0.065), transparent 60%),
+    radial-gradient(ellipse 45% 40% at 28% 76%, rgba(167, 139, 250, 0.06), transparent 60%),
+    radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 34px 34px;
+  background-position: 0 0, 0 0, 0 0, 0 0, -1px -1px;
+}
+
+.glass-panel {
+  background: rgba(15, 19, 32, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.glass-panel-strong {
+  background: rgba(12, 16, 28, 0.97);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+/* Custom sleek scrollbars for drawers & modals */
+.atlas-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.atlas-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.atlas-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 9999px;
+}
+.atlas-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
+.atlas-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.24) transparent;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes edgePulse {
+  0%, 100% {
+    stroke-opacity: 0.95;
+  }
+  50% {
+    stroke-opacity: 0.65;
+  }
+}
+
+.selected-edge-glow {
+  animation: edgePulse 2.4s ease-in-out infinite;
+}
