@@ -12,10 +12,8 @@ import {
 } from 'd3-force';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
-import {
-  Briefcase, Focus, Heart, HeartHandshake, House, Infinity as InfinityIcon, Maximize2,
-  Minus, Orbit, Plus, RotateCcw, Sun, Zap, type LucideIcon,
-} from 'lucide-react';
+import { Focus, Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
+import { LINE_STYLE } from './Icons';
 import {
   RELATIONSHIP_TYPES,
   UNIVERSES,
@@ -445,17 +443,6 @@ function computeClusteredPositions(
 }
 
 // Only the drawn lines are grouped. The simulation and dossier keep each perspective.
-const LINE_STYLE: Record<RelationshipType, { icon: LucideIcon; color: string }> = {
-  family: { icon: House, color: '#94c4ff' },
-  found_family: { icon: HeartHandshake, color: '#76e0ce' },
-  complicated: { icon: InfinityIcon, color: '#d0a4ff' },
-  antagonistic: { icon: Zap, color: '#ff887e' },
-  romantic: { icon: Heart, color: '#fda9d4' },
-  friendship: { icon: Sun, color: '#f4cd80' },
-  work_loyalty: { icon: Briefcase, color: '#adc2de' },
-  shared_group: { icon: Orbit, color: '#b9bad3' },
-};
-
 function groupLines(links: SimLink[]) {
   const pairs = new Map<string, Map<RelationshipType, SimLink[]>>();
   for (const link of links) {
@@ -1547,8 +1534,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 
       {/* Bottom-right camera controls */}
       <div
-        className={`fixed bottom-16 right-4 z-20 flex flex-col gap-1.5 transition-[right] min-[1160px]:bottom-5 ${
-          selectedCharacterId || selectedEdgeId ? 'sm:right-[410px] min-[1160px]:bottom-16' : ''
+        className={`fixed bottom-[calc(var(--legend-height)+10px)] right-4 z-20 flex flex-col gap-1.5 transition-[right] ${
+          selectedCharacterId || selectedEdgeId ? 'sm:right-[410px]' : ''
         }`}
       >
         <div className="glass-panel flex flex-col overflow-hidden rounded-xl shadow-xl">

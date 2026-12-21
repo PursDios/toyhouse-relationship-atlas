@@ -259,7 +259,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   return (
     <aside
       aria-label="Character and relationship details"
-      className="glass-panel-strong fixed bottom-0 left-0 right-0 z-40 flex max-h-[68vh] flex-col rounded-t-3xl shadow-2xl sm:bottom-[60px] sm:left-auto sm:right-3 sm:top-[108px] sm:max-h-none sm:w-[390px] sm:rounded-3xl"
+      className="glass-panel-strong fixed bottom-[var(--legend-height)] left-0 right-0 z-40 flex max-h-[calc(68%-var(--legend-height))] flex-col rounded-t-3xl shadow-2xl sm:bottom-[calc(var(--legend-height)+6px)] sm:left-auto sm:right-3 sm:top-[108px] sm:max-h-none sm:w-[390px] sm:rounded-3xl"
     >
       {/* Drag bar on mobile */}
       <div className="flex justify-center pt-2.5 sm:hidden">

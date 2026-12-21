@@ -173,7 +173,7 @@
   padding: 9px;
   border-radius: 9px;
 }
-.profile-panel { z-index: 40; bottom: 60px; width: 366px; }
+.profile-panel { z-index: 40; bottom: calc(var(--legend-height) + 6px); width: 366px; }
 .profile-panel .nav-btn { font-size: 12px; }
 .profile-intro {
   text-align: center;
@@ -218,7 +218,7 @@
   .atlas-nav > .nav-btn.find { margin: 0 0 0 auto; justify-content: center; }
   .atlas-nav > .nav-btn span { display: none; }
   .nav-drop { top: 70px; max-height: calc(100% - 80px); }
-  .profile-panel { inset: auto 0 0; width: 100%; max-height: 67%; border-radius: 18px 18px 0 0; }
+  .profile-panel { inset: auto 0 var(--legend-height); width: 100%; max-height: calc(67% - var(--legend-height)); border-radius: 18px 18px 0 0; }
   .profile-avatar { width: 78px; height: 78px; }
   .profile-intro { padding-top: 4px; }
 }
@@ -226,4 +226,79 @@
   .profile-tabs svg { display: none; }
   .atlas-nav h1 { font-size: 16px; }
   .atlas-nav > .nav-btn { width: 32px; }
+}
+
+#root { --legend-height: 56px; }
+.relationship-footer {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  height: var(--legend-height);
+  padding-inline: 10px;
+  background: #0e121d;
+  border-top: 1px solid #a2b0d025;
+  color: #ced7e7;
+  font: 12px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+.relationship-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 6px;
+}
+.relationship-footer button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.relationship-key button[aria-pressed=false] { opacity: .54; text-decoration: line-through; }
+.relationship-key button:hover { background: #ffffff0c; color: white; opacity: 1; }
+.relationship-footer button:focus-visible { outline: 2px solid #f2cd91; }
+.restore-relationships {
+  position: absolute;
+  left: 12px;
+  bottom: calc(100% + 8px);
+  background: #101422;
+  border: 1px solid #a2b0d035;
+}
+@media(max-width: 1020px) {
+  .relationship-key { gap: 1px; }
+  .relationship-key button { font-size: 11px; padding: 7px 6px; gap: 4px; }
+}
+@media(max-width: 860px) {
+  #root { --legend-height: 78px; }
+  .relationship-key { max-width: 540px; gap: 1px 12px; }
+  .relationship-key button { font-size: 12px; padding: 5px 8px; gap: 6px; }
+}
+@media(max-width: 639px) {
+  #root:has(.restore-relationships) { --legend-height: 106px; }
+  .relationship-footer:has(.restore-relationships) {
+    align-content: center;
+    row-gap: 3px;
+  }
+  .relationship-footer .restore-relationships {
+    position: static;
+    padding: 3px 12px;
+    color: #ffc2d7;
+  }
+}
+@media(max-width: 540px) {
+  .relationship-key { max-width: 435px; gap: 0 4px; }
+  .relationship-key button { font-size: 11px; padding: 5px 3px; gap: 4px; }
+  .relationship-key svg { width: 14px; height: 14px; }
+}
+@media(max-width: 407px) {
+  .relationship-footer { padding-inline: 3px; }
+  .relationship-key { gap: 0; }
+  .relationship-key button { font-size: 10.5px; padding: 5px 4px; }
+  .relationship-key svg { width: 13px; height: 13px; }
+}
+@media(max-width: 355px) {
+  .relationship-key button { font-size: 10px; padding: 5px 2px; }
 }

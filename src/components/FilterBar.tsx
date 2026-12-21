@@ -1,7 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import { RelationshipIcon } from './Icons';
-import { RELATIONSHIP_ORDER, RELATIONSHIP_TYPES } from '../data/constants';
+import { LINE_STYLE, LEGEND_ORDER } from './Icons';
+import { RELATIONSHIP_TYPES } from '../data/constants';
 import type { RelationshipType } from '../types/graph';
 
 interface FilterBarProps {
@@ -19,7 +19,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   onResetRelTypes,
   onExitFocus,
 }) => {
-  const allRelActive = enabledRelTypes.size === RELATIONSHIP_ORDER.length;
+  const allRelActive = enabledRelTypes.size === LEGEND_ORDER.length;
   return (
     <>
       <div className="pointer-events-none fixed top-20 left-3 z-20">
@@ -42,14 +42,10 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
       </div>
 
-      {/* Bottom Relationship Legend & Filter Bar */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex justify-center px-3">
-        <div className="pointer-events-auto glass-panel no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl px-2 py-1.5 shadow-xl">
-          <span className="shrink-0 pl-1 pr-0.5 text-[9.5px] font-semibold uppercase tracking-widest text-slate-500">
-            Show
-          </span>
-          {RELATIONSHIP_ORDER.map((type) => {
-            const meta = RELATIONSHIP_TYPES[type];
+      <footer className="relationship-footer" aria-label="Relationship filters">
+        <div className="relationship-key">
+          {LEGEND_ORDER.map(type => {
+            const { color, label, legendPath } = LINE_STYLE[type];
             const active = enabledRelTypes.has(type);
             return (
               <button
@@ -57,46 +53,23 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 type="button"
                 onClick={() => onToggleRelType(type)}
                 aria-pressed={active}
-                title={`${meta.description} (click to ${active ? 'hide' : 'show'})`}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1 text-[10.5px] font-medium transition ${
-                  active
-                    ? 'bg-white/5 text-slate-100 hover:bg-white/10'
-                    : 'text-slate-500 line-through opacity-50 hover:opacity-80'
-                }`}
+                title={`${RELATIONSHIP_TYPES[type].description} (click to ${active ? 'hide' : 'show'})`}
               >
-                <RelationshipIcon
-                  type={type}
-                  className="h-3.5 w-3.5 shrink-0"
-                  style={{ color: meta.color }}
-                />
-                <span
-                  className="inline-block w-3 shrink-0 border-t-2"
-                  style={{
-                    borderColor: meta.color,
-                    borderTopStyle:
-                      type === 'shared_group'
-                        ? 'dotted'
-                        : type === 'complicated' || type === 'antagonistic'
-                          ? 'dashed'
-                          : 'solid',
-                  }}
-                  aria-hidden="true"
-                />
-                {meta.label}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={color}
+                  strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d={legendPath} />
+                </svg>
+                {label}
               </button>
             );
           })}
-          {!allRelActive && (
-            <button
-              type="button"
-              onClick={onResetRelTypes}
-              className="ml-1 shrink-0 rounded-xl bg-white/10 px-2.5 py-1 text-[10.5px] font-semibold text-white transition hover:bg-white/20"
-            >
-              Show All
-            </button>
-          )}
         </div>
-      </div>
+        {!allRelActive && (
+          <button type="button" className="restore-relationships" onClick={onResetRelTypes}>
+            Show all
+          </button>
+        )}
+      </footer>
     </>
   );
 };
