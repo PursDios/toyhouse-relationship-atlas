@@ -12,8 +12,28 @@ interface Options {
   dragStateRef: RefObject<unknown>;
 }
 
-// Pan, zoom, fit and centring. `epochRef` is bumped by every explicit request and by
-// manual pan/zoom, so any pending automatic camera move can see it is out of date.
+// Keep the normal overview when exiting focus, even if the dossier stays open.
+// In focus mode measure the overlays after React has committed the new view.
+function fitArea(canvas: HTMLDivElement) {
+  const { width, height, left, top } = canvas.getBoundingClientRect();
+  const atlas = canvas.parentElement;
+  const banner = atlas?.querySelector('[data-focus-banner]')?.getBoundingClientRect();
+  const narrow = width < 640;
+  const inset = narrow ? 16 : 48;
+  let right = width - inset;
+  let bottom = height - (narrow ? 64 : 88);
+  let y = narrow ? 112 : 124;
+  if (banner) {
+    y = banner.bottom - top + 10;
+    const panel = atlas?.querySelector('aside')?.getBoundingClientRect();
+    if (panel) {
+      if (panel.width >= width - 1) bottom = panel.top - top - 12;
+      else right = panel.left - left - 68; // leave room for the zoom controls
+    }
+  }
+  return { x: inset, y, width: right - inset, height: bottom - y };
+}
+
 export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef }: Options) {
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const lastTransformRef = useRef<ZoomTransform>(zoomIdentity);
@@ -30,7 +50,12 @@ export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef
   }, []);
   useEffect(() => cancelAnimation, [cancelAnimation]);
 
-  const bumpEpoch = useCallback(() => ++epochRef.current, []);
+  // Invalidate queued fits and stop a transform that has already started, even
+  // when the new selection is visible and doesn't need a replacement animation.
+  const interrupt = useCallback(() => {
+    cancelAnimation();
+    return ++epochRef.current;
+  }, [cancelAnimation]);
 
   const applyTransform = useCallback(
     (target: ZoomTransform, duration = 0) => {
@@ -76,7 +101,7 @@ export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef
       })
       .on('zoom', (event) => {
         // Programmatic transforms have no sourceEvent; only a real pan/zoom is "manual".
-        if (event.sourceEvent) epochRef.current += 1;
+        if (event.sourceEvent) interrupt();
         lastTransformRef.current = event.transform;
         setTransformStr(event.transform.toString());
         setZoomK(event.transform.k);
@@ -88,7 +113,7 @@ export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef
     return () => {
       svgSel.on('.zoom', null);
     };
-  }, [svgRef, dragStateRef]);
+  }, [svgRef, dragStateRef, interrupt]);
 
   const zoomBy = useCallback(
     (factor: number, duration = 220) => {
@@ -110,8 +135,8 @@ export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef
       if (!svgRef.current || !containerRef.current || !zoomRef.current || nodes.length === 0) {
         return;
       }
-      const { width, height } = containerRef.current.getBoundingClientRect();
-      if (width === 0 || height === 0) return;
+      const area = fitArea(containerRef.current);
+      if (area.width <= 0 || area.height <= 0) return;
 
       let minX = Infinity;
       let maxX = -Infinity;
@@ -127,18 +152,11 @@ export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef
 
       const graphW = Math.max(maxX - minX, 160);
       const graphH = Math.max(maxY - minY, 160);
-      const narrow = width < 640;
-      const topMargin = narrow ? 112 : 124;
-      const bottomMargin = narrow ? 64 : 88;
-      const sideMargin = narrow ? 16 : 48;
-      const availW = Math.max(width - sideMargin * 2, 160);
-      const availH = Math.max(height - topMargin - bottomMargin, 160);
-
-      const scale = Math.min(1.2, Math.max(0.06, Math.min(availW / graphW, availH / graphH)));
+      const scale = Math.min(1.2, Math.max(0.06, Math.min(area.width / graphW, area.height / graphH)));
       const centerX = (minX + maxX) / 2;
       const centerY = (minY + maxY) / 2;
-      const tx = width / 2 - centerX * scale;
-      const ty = topMargin + availH / 2 - centerY * scale;
+      const tx = area.x + area.width / 2 - centerX * scale;
+      const ty = area.y + area.height / 2 - centerY * scale;
       applyTransform(zoomIdentity.translate(tx, ty).scale(scale), duration);
     },
     [svgRef, containerRef, applyTransform]
@@ -147,12 +165,12 @@ export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef
   // Fit on the next frame unless something explicit (or manual) happened meanwhile.
   const scheduleFit = useCallback(
     (nodes: SimNode[], viewIds: ReadonlySet<string>, duration: number) => {
-      const epoch = epochRef.current;
+      const epoch = interrupt();
       requestAnimationFrame(() => {
         if (!isStaleRequest(epoch, epochRef.current)) fitNodes(pickFitNodes(nodes, viewIds), duration);
       });
     },
-    [fitNodes]
+    [fitNodes, interrupt]
   );
 
   const centreOnNode = useCallback(
@@ -184,7 +202,7 @@ export function useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef
   );
 
   return {
-    transformStr, zoomK, lastTransformRef, epochRef, bumpEpoch,
-    cancelAnimation, zoomBy, fitNodes, scheduleFit, centreOnNode, revealNode,
+    transformStr, zoomK, lastTransformRef, epochRef, interrupt,
+    zoomBy, fitNodes, scheduleFit, centreOnNode, revealNode,
   };
 }

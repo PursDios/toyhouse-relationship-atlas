@@ -25,7 +25,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
       <div className="pointer-events-none fixed top-20 left-3 z-20">
         {/* Active 1-Hop Focus Banner */}
         {focusCharacterName && (
-          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-amber-500/20 px-3.5 py-1 text-[11px] font-medium text-amber-100 ring-1 ring-amber-400/40 backdrop-blur-md shadow-lg">
+          <div data-focus-banner className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-amber-500/20 px-3.5 py-1 text-[11px] font-medium text-amber-100 ring-1 ring-amber-400/40 backdrop-blur-md shadow-lg">
             <span>
               Focus: <strong className="text-white">{focusCharacterName}</strong> (1-hop circle)
             </span>

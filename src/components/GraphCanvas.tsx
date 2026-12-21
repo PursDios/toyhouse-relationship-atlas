@@ -82,19 +82,37 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
   const viewIds = useMemo(() => new Set(characters.map((c) => c.id)), [characters]);
 
   const camera = useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef });
-  const { zoomK, epochRef, scheduleFit, fitNodes } = camera;
+  const { zoomK, epochRef, scheduleFit, fitNodes, interrupt } = camera;
   const layout = useGraphLayout({
     characters, relationships, layoutMode, portrait, degreeMap, focusCharacterId,
     posCacheRef, scheduleFit,
   });
-  const { renderNodes, renderLinks, clusterBadges } = layout;
+  const { renderNodes, renderLinks, clusterBadges, latestNodesRef } = layout;
+
+  useEffect(() => {
+    if (selectedEdgeId) interrupt();
+  }, [selectedEdgeId, interrupt]);
+
+  // Closing the sheet frees most of a phone's screen. Refit the circle once,
+  // without tying the camera to simulation ticks, dragging or hovering.
+  const hasDossier = Boolean(selectedCharacterId || selectedEdgeId);
+  const hadDossier = useRef(hasDossier);
+  useEffect(() => {
+    const closed = hadDossier.current && !hasDossier;
+    hadDossier.current = hasDossier;
+    if (!focusCharacterId) return;
+    const refit = () => scheduleFit(latestNodesRef.current, viewIds, 240);
+    if (closed) refit();
+    window.addEventListener('resize', refit);
+    return () => window.removeEventListener('resize', refit);
+  }, [focusCharacterId, hasDossier, latestNodesRef, viewIds, scheduleFit]);
 
   // Fit/centre requests wait for the layout of the requested view, then yield to
   // anything newer (another request, a selection, or a manual pan/zoom).
   const pendingRef = useRef<{ request: CameraRequest; epoch: number } | null>(null);
   useEffect(() => {
     if (!cameraRequest) return;
-    const epoch = camera.bumpEpoch();
+    const epoch = interrupt();
     if (cameraRequest.type === 'zoom-in') camera.zoomBy(1.3, 240);
     else if (cameraRequest.type === 'zoom-out') camera.zoomBy(1 / 1.3, 240);
     else if (cameraRequest.type === 'reset') {
@@ -128,10 +146,10 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
   }, [cameraRequest, renderNodes, viewIds]);
 
   const selectPortrait = useCallback((id: string) => {
-    camera.bumpEpoch();
+    interrupt();
     onSelectCharacter(id);
     camera.revealNode(id);
-  }, [onSelectCharacter, camera.bumpEpoch, camera.revealNode]);
+  }, [onSelectCharacter, interrupt, camera.revealNode]);
 
   const { isDragging, onNodePointerDown, onPointerMove, onPointerUp } = useNodeDrag({
     svgRef, dragStateRef, lastTransformRef: camera.lastTransformRef,
@@ -178,6 +196,13 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     const pillW = Math.max(displayName.length * 6.5 + 20, 58);
     const labelY = node.y + node.radius + 16 * nameScale;
     if (coversSelection(sel, node.x, labelY, pillW * nameScale / 2, 10 * nameScale)) return [];
+    // A fitted circle can be very compact above the mobile dossier. Keep
+    // neighbouring portraits clear, but still reveal any name on hover/focus.
+    if (focusCharacterId && !isHovered && renderNodes.some(other =>
+      other !== node &&
+      Math.abs(node.x - other.x) < pillW * nameScale / 2 + other.radius &&
+      Math.abs(labelY - other.y) < 10 * nameScale + other.radius
+    )) return [];
     return [{ node, char, isHovered, isHighlighted, displayName, pillW, labelY }];
   });
 
@@ -188,7 +213,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
   const annotationScale = showLabels ? Math.min(Math.max(1, 0.65 / zoomK), 5) : 1 / zoomK;
 
   const triggerLocalZoom = (mode: 'fit' | 'in' | 'out') => {
-    camera.bumpEpoch();
+    interrupt();
     if (mode === 'fit') fitNodes(pickFitNodes(renderNodes, viewIds), 400);
     if (mode === 'in') camera.zoomBy(1.3, 220);
     if (mode === 'out') camera.zoomBy(1 / 1.3, 220);
@@ -202,8 +227,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
       <svg
         ref={svgRef}
         className={`h-full w-full touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-        onWheel={camera.cancelAnimation}
-        onPointerDown={camera.cancelAnimation}
+        onWheelCapture={interrupt}
+        onPointerDownCapture={interrupt}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
@@ -326,7 +351,10 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
               <div className="h-px bg-white/10" />
               <button
                 type="button"
-                onClick={() => camera.centreOnNode(selectedCharacterId)}
+                onClick={() => {
+                  interrupt();
+                  camera.centreOnNode(selectedCharacterId);
+                }}
                 title="Center on selected character"
                 className="flex h-9 w-9 items-center justify-center text-amber-300 transition hover:bg-amber-400/15 hover:text-amber-200"
               >

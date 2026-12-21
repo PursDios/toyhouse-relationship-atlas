@@ -19,6 +19,9 @@ Useful checks:
 ```bash
 npm run validate    # Verifies character IDs, unique slugs, creator counts, and relationship references
 npm run typecheck   # TypeScript strict check
+npm test            # Unit tests
+npx playwright install chromium --only-shell  # Once for the browser tests
+npm run test:camera # Camera and dossier interactions in headless Chromium
 npm run build       # Production build into ./dist (uses relative ./ paths)
 npm run preview     # Preview the built site locally
 ```
