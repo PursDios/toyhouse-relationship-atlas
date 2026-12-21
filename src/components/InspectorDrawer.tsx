@@ -7,7 +7,7 @@ import {
   Focus,
   Heart,
   Music,
-  Quote,
+  BookOpen, Cake, ContactRound, Drama, PawPrint, Ruler, Users, VenusAndMars,
   Sparkles,
   User,
   X,
@@ -36,7 +36,7 @@ const AvatarCircle: React.FC<{
   const u = UNIVERSES[char.universe];
   const dims =
     size === 'lg'
-      ? 'h-16 w-16 text-lg'
+      ? 'profile-avatar text-lg'
       : size === 'sm'
         ? 'h-8 w-8 text-[10px]'
         : 'h-11 w-11 text-xs';
@@ -91,6 +91,139 @@ const HeartMeter: React.FC<{ hearts?: number; color: string }> = ({
   );
 };
 
+const dossierTabs = [
+  ['Overview', ContactRound], ['Connections', Users], ['Lore', BookOpen],
+] as const;
+type DossierTab = typeof dossierTabs[number][0];
+
+function CharacterDossier({ character: c, allCharacters, allRelationships, focusCharacterId,
+  onJumpToCharacter, onToggleFocus, onSelectEdge }: Omit<InspectorDrawerProps,
+    'selectedCharacter' | 'selectedEdge' | 'onClose'> & { character: CharacterNode }) {
+  const [tab, setTab] = useState<DossierTab>('Overview');
+  const connections = new Map<string, RelationshipEdge[]>();
+  for (const edge of allRelationships) {
+    if (edge.source !== c.id && edge.target !== c.id) continue;
+    const id = edge.source === c.id ? edge.target : edge.source;
+    const list = connections.get(id) ?? [];
+    list.push(edge);
+    connections.set(id, list);
+  }
+  const facts = [
+    ['Age', c.age, Cake, '#f6a6bf'], ['Gender', c.gender, VenusAndMars, '#c5acff'],
+    ['Species / race', c.race, PawPrint, '#8adbc9'], ['Height', c.height, Ruler, '#8abaff'],
+    ['Role', c.role, Drama, '#efb4d6'], ['Theme song', c.theme?.title, Music, '#f6cc79'],
+  ] as const;
+  const aliases = [c.fullName !== c.name && c.fullName, c.nickname && `Also known as ${c.nickname}`].filter(Boolean);
+
+  return (
+    <>
+      <div className="profile-intro">
+        <AvatarCircle char={c} size="lg" />
+        <h2><CharacterName name={c.name} iconClassName="size-4" /></h2>
+        <p>{c.group} &middot; {c.external ? 'Mentioned' : c.owner}</p>
+        {c.quote && <blockquote>&ldquo;{c.quote}&rdquo;</blockquote>}
+      </div>
+      <div className="flex gap-2 px-4 pt-3 pb-2">
+        <button className="nav-btn flex-1" onClick={() => onToggleFocus(c.id)}>
+          <Focus />{focusCharacterId === c.id ? 'Exit focus' : 'Focus circle'}
+        </button>
+        {c.url && (
+          <a href={c.url} target="_blank" rel="noopener noreferrer" className="nav-btn active flex-1">
+            Toyhou.se <ExternalLink />
+          </a>
+        )}
+      </div>
+      <div className="profile-tabs">
+        {dossierTabs.map(([name, Icon]) => (
+          <button key={name} aria-pressed={tab === name} onClick={e => {
+            setTab(name);
+            const panel = e.currentTarget.closest('.atlas-scroll');
+            if (panel && panel.clientHeight < 520) {
+              e.currentTarget.parentElement?.scrollIntoView({ block: 'start' });
+            }
+          }}>
+            <Icon size={14} />{name}{name === 'Connections' && ` (${connections.size})`}
+          </button>
+        ))}
+      </div>
+      <div className="p-4 text-[13px] leading-relaxed text-slate-200">
+        {tab === 'Overview' && (
+          <>
+            {!!c.traits?.length && (
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                {c.traits.map(t => (
+                  <span key={t} className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-200 ring-1 ring-indigo-400/25">
+                    <Sparkles size={12} />{t}
+                  </span>
+                ))}
+              </div>
+            )}
+            <dl className="grid grid-cols-2 gap-2">
+              {facts.map(([label, value, Icon, color]) => value && (
+                <div key={label} className={`rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2.5 ${label === 'Role' || label === 'Theme song' ? 'col-span-2' : ''}`}>
+                  <dt className="mb-1 flex items-center gap-1.5 text-[10px] tracking-wider text-slate-300 uppercase">
+                    <Icon size={15} color={color} />{label}
+                  </dt>
+                  <dd>{label === 'Theme song' && c.theme?.url
+                    ? <a href={c.theme.url} target="_blank" rel="noopener noreferrer" className="text-amber-200 hover:underline">{value} <ExternalLink className="inline size-3" /></a>
+                    : value}</dd>
+                </div>
+              ))}
+            </dl>
+            {!!aliases.length && <p className="mt-3 text-xs text-slate-400">{aliases.join(' \u00b7 ')}</p>}
+            {!facts.some(([, value]) => value) && !aliases.length && !c.traits?.length && (
+              <p>{c.summary || `No further profile details for ${c.name}.`}</p>
+            )}
+          </>
+        )}
+        {tab === 'Connections' && (
+          <div className="divide-y divide-white/10">
+            {!connections.size && <p>No relationships mapped yet.</p>}
+            {Array.from(connections, ([id, edges]) => {
+              const other = allCharacters.find(person => person.id === id);
+              if (!other) return null;
+              return (
+                <div key={id} className="flex items-start gap-3 py-3 first:pt-0">
+                  <button onClick={() => onJumpToCharacter(id)} aria-label={`Go to ${other.name}`}>
+                    <AvatarCircle char={other} size="sm" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <button className="font-semibold hover:text-rose-200" onClick={() => onJumpToCharacter(id)}>
+                      <CharacterName name={other.name} />
+                    </button>
+                    {edges.map(edge => {
+                      const meta = RELATIONSHIP_TYPES[edge.type];
+                      const Direction = !edge.directed ? ArrowLeftRight : edge.source === c.id ? ArrowRight : ArrowLeft;
+                      return (
+                        <button key={edge.id} onClick={() => onSelectEdge(edge.id)}
+                          className="flex w-full items-center gap-1.5 py-1 text-left text-xs text-slate-300 hover:text-white"
+                          title={`Inspect ${meta.label} relationship`}>
+                          <RelationshipIcon type={edge.type} style={{ color: meta.color }} />
+                          <Direction className="size-3 shrink-0" />
+                          <span className="flex-1">{edge.label}{edge.inferred && ' (inferred)'}</span>
+                          <HeartMeter hearts={edge.hearts} color={meta.color} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {tab === 'Lore' && (
+          <>
+            <p>{c.summary || 'No lore recorded yet.'}</p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {c.tags.map(t => <span key={t} className="rounded-md bg-indigo-500/15 px-2 py-1 text-xs text-indigo-200">#{t}</span>)}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   selectedCharacter,
   selectedEdge,
@@ -102,7 +235,24 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   onSelectEdge,
   onToggleFocus,
 }) => {
-  if (!selectedCharacter && !selectedEdge) return null;
+  if (selectedCharacter) {
+    return (
+      <aside className="profile-panel" aria-label="Character dossier">
+        <div className="flex items-center justify-between bg-[#17172c] py-2 pr-3 pl-5">
+          <span className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.15em] text-slate-300 uppercase">
+            <BookOpen size={16} className="text-rose-300" /> Character dossier
+          </span>
+          <button aria-label="Close details panel" className="rounded-lg p-2 text-slate-300 hover:bg-white/10" onClick={onClose}><X size={16} /></button>
+        </div>
+        <div className="atlas-scroll min-h-0 overflow-y-auto">
+          <CharacterDossier character={selectedCharacter} allCharacters={allCharacters} allRelationships={allRelationships}
+            focusCharacterId={focusCharacterId} onToggleFocus={onToggleFocus} onSelectEdge={onSelectEdge}
+            onJumpToCharacter={onJumpToCharacter} />
+        </div>
+      </aside>
+    );
+  }
+  if (!selectedEdge) return null;
 
   const charById = new Map(allCharacters.map((c) => [c.id, c]));
 
@@ -119,7 +269,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       {/* Close button */}
       <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
         <span className="font-display text-[11px] font-semibold tracking-[0.18em] text-slate-300 uppercase">
-          {selectedEdge ? 'Relationship Dossier' : 'Character Dossier'}
+          Relationship Dossier
         </span>
         <button
           type="button"
@@ -132,311 +282,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       </div>
 
       <div className="atlas-scroll flex-1 overflow-y-auto px-5 py-4">
-        {selectedCharacter && (() => {
-          const u = UNIVERSES[selectedCharacter.universe];
-          const isFocused = focusCharacterId === selectedCharacter.id;
-          const relatedEdges = allRelationships.filter(
-            (r) =>
-              r.source === selectedCharacter.id || r.target === selectedCharacter.id
-          );
-
-          const metaFields = [
-            { label: 'Age', value: selectedCharacter.age },
-            { label: 'Gender', value: selectedCharacter.gender },
-            { label: 'Species / Race', value: selectedCharacter.race },
-            { label: 'Height', value: selectedCharacter.height },
-            { label: 'Role', value: selectedCharacter.role },
-          ].filter((f) => Boolean(f.value));
-
-          return (
-            <div className="space-y-4">
-              {/* Header */}
-              <div className="flex items-start gap-3.5">
-                <AvatarCircle char={selectedCharacter} size="lg" />
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-display text-lg font-semibold leading-snug text-white">
-                    <CharacterName name={selectedCharacter.name} iconClassName="h-4 w-4" />
-                  </h2>
-                  {selectedCharacter.fullName &&
-                    selectedCharacter.fullName !== selectedCharacter.name && (
-                      <p className="text-[11px] text-slate-400">
-                        {selectedCharacter.fullName}
-                      </p>
-                    )}
-                  {selectedCharacter.nickname && (
-                    <p className="mt-0.5 text-[11px] text-slate-300">
-                      Also known as{' '}
-                      <span className="font-medium text-amber-200">
-                        {selectedCharacter.nickname}
-                      </span>
-                    </p>
-                  )}
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                      style={{
-                        backgroundColor: u.badgeBg,
-                        color: u.badgeText,
-                        border: `1px solid ${u.badgeBorder}`,
-                      }}
-                    >
-                      {u.label}
-                    </span>
-                    {selectedCharacter.group !== u.label && (
-                      <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-200">
-                        {selectedCharacter.group}
-                      </span>
-                    )}
-                    {selectedCharacter.external ? (
-                      <span className="rounded-full border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200">
-                        {selectedCharacter.owner || 'External'}
-                      </span>
-                    ) : (
-                      selectedCharacter.owner && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ${
-                            selectedCharacter.owner === 'SleepiiRosiie'
-                              ? 'bg-indigo-500/15 text-indigo-200 ring-indigo-400/35'
-                              : 'bg-rose-500/15 text-rose-200 ring-rose-400/35'
-                          }`}
-                        >
-                          by {selectedCharacter.owner}
-                        </span>
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onToggleFocus(selectedCharacter.id)}
-                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                    isFocused
-                      ? 'bg-amber-500/25 text-amber-100 ring-1 ring-amber-400/50 hover:bg-amber-500/35'
-                      : 'bg-white/10 text-white hover:bg-white/15'
-                  }`}
-                >
-                  <Focus className="h-3.5 w-3.5" />
-                  {isFocused ? 'Exit 1-Hop Focus' : 'Focus 1-Hop Network'}
-                </button>
-                {selectedCharacter.url && (
-                  <a
-                    href={selectedCharacter.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-500/18 px-3 py-2 text-xs font-semibold text-rose-100 ring-1 ring-rose-400/35 transition hover:bg-rose-500/28"
-                  >
-                    Toyhou.se
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-
-              {/* Quote */}
-              {selectedCharacter.quote && (
-                <blockquote className="relative rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-xs italic text-slate-200">
-                  <Quote className="mb-1 h-3.5 w-3.5 text-rose-300/70" />
-                  &ldquo;{selectedCharacter.quote}&rdquo;
-                </blockquote>
-              )}
-
-              {/* Traits */}
-              {selectedCharacter.traits && selectedCharacter.traits.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedCharacter.traits.map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10.5px] font-medium text-indigo-200 ring-1 ring-indigo-400/25"
-                    >
-                      <Sparkles className="h-2.5 w-2.5" />
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Metadata grid */}
-              {metaFields.length > 0 && (
-                <div className="grid grid-cols-2 gap-2">
-                  {metaFields.map((f) => (
-                    <div
-                      key={f.label}
-                      className={`rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 ${
-                        f.label === 'Role' ? 'col-span-2' : ''
-                      }`}
-                    >
-                      <div className="text-[9.5px] font-semibold tracking-wider text-slate-400 uppercase">
-                        {f.label}
-                      </div>
-                      <div className="mt-0.5 text-xs font-medium text-slate-100">
-                        {f.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Theme song */}
-              {selectedCharacter.theme && (
-                <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
-                  <Music className="h-4 w-4 shrink-0 text-amber-300" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[9.5px] font-semibold tracking-wider text-slate-400 uppercase">
-                      Theme Song
-                    </div>
-                    {selectedCharacter.theme.url ? (
-                      <a
-                        href={selectedCharacter.theme.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 truncate text-xs font-medium text-amber-200 hover:underline"
-                      >
-                        {selectedCharacter.theme.title}
-                        <ExternalLink className="h-2.5 w-2.5 shrink-0" />
-                      </a>
-                    ) : (
-                      <div className="truncate text-xs font-medium text-slate-200">
-                        {selectedCharacter.theme.title}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Summary */}
-              {selectedCharacter.summary && (
-                <div>
-                  <h3 className="mb-1 text-[10px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
-                    Lore Summary
-                  </h3>
-                  <p className="text-xs leading-relaxed text-slate-300">
-                    {selectedCharacter.summary}
-                  </p>
-                </div>
-              )}
-
-              {/* Tags */}
-              {selectedCharacter.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedCharacter.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-md bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-300 ring-1 ring-white/10"
-                    >
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Connections list */}
-              <div className="border-t border-white/10 pt-3.5">
-                <h3 className="mb-2.5 flex items-center justify-between text-[10px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
-                  <span>Connections</span>
-                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-slate-200">
-                    {relatedEdges.length}
-                  </span>
-                </h3>
-
-                {relatedEdges.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/10 px-3 py-4 text-center text-xs text-slate-400">
-                    No relationships mapped yet — add connections in{' '}
-                    <code className="rounded bg-white/10 px-1.5 py-0.5 text-[10.5px] text-slate-200">
-                      src/data/graphData.json
-                    </code>
-                    .
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {relatedEdges.map((edge) => {
-                      const isOutgoing = edge.source === selectedCharacter.id;
-                      const otherId = isOutgoing ? edge.target : edge.source;
-                      const other = charById.get(otherId);
-                      if (!other) return null;
-                      const relMeta = RELATIONSHIP_TYPES[edge.type];
-
-                      return (
-                        <div
-                          key={edge.id}
-                          className="rounded-2xl border border-white/10 bg-white/[0.035] p-3 transition hover:border-white/20 hover:bg-white/[0.055]"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <AvatarCircle char={other} size="sm" />
-                            <div className="min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={() => onJumpToCharacter(other.id)}
-                                className="truncate text-left text-xs font-semibold text-white transition hover:text-rose-200"
-                              >
-                                <CharacterName name={other.name} iconClassName="h-3 w-3" />
-                              </button>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                <span
-                                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
-                                  style={{
-                                    backgroundColor: `${relMeta.color}22`,
-                                    color: relMeta.color,
-                                    border: `1px solid ${relMeta.color}55`,
-                                  }}
-                                >
-                                  <RelationshipIcon type={edge.type} className="h-2.5 w-2.5 shrink-0" />
-                                  {edge.directed ? (
-                                    isOutgoing ? (
-                                      <ArrowRight className="h-2.5 w-2.5" />
-                                    ) : (
-                                      <ArrowLeft className="h-2.5 w-2.5" />
-                                    )
-                                  ) : (
-                                    <ArrowLeftRight className="h-2.5 w-2.5" />
-                                  )}
-                                  {relMeta.label}
-                                </span>
-                                <HeartMeter hearts={edge.hearts} color={relMeta.color} />
-                                {edge.inferred && (
-                                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-slate-300">
-                                    Inferred
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-medium text-slate-200">
-                              {edge.directed
-                                ? isOutgoing
-                                  ? `Views them as: ${edge.label}`
-                                  : `Viewed as: ${edge.label}`
-                                : edge.label}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onSelectEdge(edge.id)}
-                              className="shrink-0 text-[10px] font-semibold text-rose-300 hover:text-rose-200 hover:underline"
-                            >
-                              Inspect
-                            </button>
-                          </div>
-
-                          {edge.description && (
-                            <p className="mt-1.5 line-clamp-3 text-[11px] leading-relaxed text-slate-400">
-                              {edge.description}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()}
-
-        {!selectedCharacter && selectedEdge && (() => {
+        {(() => {
           const sourceChar = charById.get(selectedEdge.source);
           const targetChar = charById.get(selectedEdge.target);
           if (!sourceChar || !targetChar) return null;

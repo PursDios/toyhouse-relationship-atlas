@@ -788,7 +788,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
       const graphW = Math.max(maxX - minX, 160);
       const graphH = Math.max(maxY - minY, 160);
       const narrow = width < 640;
-      const topMargin = narrow ? 156 : 148;
+      const topMargin = narrow ? 112 : 124;
       const bottomMargin = narrow ? 64 : 88;
       const sideMargin = narrow ? 16 : 48;
       const availW = Math.max(width - sideMargin * 2, 160);
@@ -812,9 +812,9 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
       if (!pos) return;
       const { width, height } = containerRef.current.getBoundingClientRect();
       const scale = Math.max(lastTransformRef.current.k, 0.92);
-      const xOffset = width > 900 ? -155 : 0;
-      const tx = width / 2 + xOffset - pos.x * scale;
-      const ty = height / 2 + 24 - pos.y * scale;
+      const mobile = width < 640;
+      const tx = (mobile ? width : width - 380) / 2 - pos.x * scale;
+      const ty = (mobile ? (height * 0.33 + 62) / 2 : height / 2 + 12) - pos.y * scale;
       applyTransform(zoomIdentity.translate(tx, ty).scale(scale), 480);
     },
     [applyTransform]
@@ -1086,6 +1086,23 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     [layoutMode]
   );
 
+  // Preserve the current view unless the opening dossier would cover the selection.
+  const selectPortrait = useCallback((id: string) => {
+    onSelectCharacter(id);
+    const pos = posCacheRef.current.get(id);
+    const canvas = containerRef.current;
+    if (!pos || !canvas) return;
+    const { width, height } = canvas.getBoundingClientRect();
+    const t = lastTransformRef.current;
+    const x = t.x + pos.x * t.k;
+    const y = t.y + pos.y * t.k;
+    const mobile = width < 640;
+    if (x < 85 || x > width - (mobile ? 85 : 465) ||
+        y < 132 || y > (mobile ? height * 0.33 - 70 : height - 116)) {
+      focusSingleNode(id);
+    }
+  }, [onSelectCharacter, focusSingleNode]);
+
   const handleSvgPointerUp = useCallback(() => {
     const drag = dragStateRef.current;
     if (!drag) return;
@@ -1093,11 +1110,11 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
       simRef.current.alphaTarget(0);
     }
     if (!drag.moved) {
-      onSelectCharacter(drag.nodeId);
+      selectPortrait(drag.nodeId);
     }
     dragStateRef.current = null;
     setIsDragging(false);
-  }, [layoutMode, onSelectCharacter]);
+  }, [layoutMode, selectPortrait]);
 
   const activeNodeId = hoveredNodeId ?? selectedCharacterId;
   const activeEdgeId = hoveredEdgeId ?? selectedEdgeId;
@@ -1207,6 +1224,27 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     showLabels,
     layoutMode,
   ]);
+
+  const selectedNode = selectedCharacterId ? nodeLookup.get(selectedCharacterId) : null;
+  const selectedRadius = selectedNode ? selectedNode.radius * zoomK : 0;
+  const ringRadius = selectedRadius + (zoomK < 0.65 ? 7 : 11);
+  const nameOffset = ringRadius + (zoomK < 0.65 ? 14 : 18);
+  // Keep the selected name clear of the original relationship annotations.
+  const crowdedBelow = selectedNode && computedEdges.some(({ geom, shouldShowLabel }) =>
+    shouldShowLabel && Math.abs((geom.labelX - selectedNode.x) * zoomK) < 130 &&
+    Math.abs((geom.labelY - selectedNode.y) * zoomK - nameOffset) < 22
+  );
+  const selectedNameY = crowdedBelow ? -nameOffset : nameOffset;
+  // Labels are drawn above the portraits. Reserve the selected portrait and name
+  // in screen pixels, even while the map is zoomed out.
+  function coversSelection(x: number, y: number, halfWidth: number, halfHeight: number) {
+    if (!selectedNode) return false;
+    const dx = Math.abs(x - selectedNode.x) * zoomK - halfWidth;
+    const dy = (y - selectedNode.y) * zoomK;
+    const onRing = dx < ringRadius + 3 && Math.abs(dy) < ringRadius + halfHeight + 3;
+    const nameWidth = selectedNode.data.name.length * (zoomK < 0.65 ? 3.6 : 4.8);
+    return onRing || (dx < nameWidth && Math.abs(dy - selectedNameY) < 11 + halfHeight);
+  }
 
   const labelScale = Math.min(Math.max(1, 0.9 / zoomK), 6);
   const edgeLabelScale = Math.min(Math.max(1, 0.65 / zoomK), 5);
@@ -1396,7 +1434,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
               const isHovered = hoveredNodeId === node.id;
               const isFocused = focusCharacterId === node.id;
               const isHighlighted = highlightedNodes.has(node.id);
-              const opacity = hasSpotlight ? (isHighlighted ? 1 : 0.14) : 1;
+              const opacity = hasSpotlight && !isSelected && !isHighlighted ? 0.14 : 1;
               const initials = getInitials(char.name);
               const hasAvatar = Boolean(char.avatar && !brokenAvatars.has(node.id));
 
@@ -1418,7 +1456,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      onSelectCharacter(node.id);
+                      selectPortrait(node.id);
                     }
                   }}
                 >
@@ -1445,7 +1483,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
                   <circle
                     r={node.radius}
                     fill="#111626"
-                    stroke={isSelected || isFocused ? '#ffffff' : uMeta.color}
+                    stroke={isSelected ? '#f2cd91' : isFocused ? '#ffffff' : uMeta.color}
                     strokeWidth={
                       isSelected || isFocused ? 3.2 : isHovered || char.isMain ? 2.6 : 1.85
                     }
@@ -1515,7 +1553,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             {renderNodes.map((node) => {
               const char = node.data;
               const uMeta = UNIVERSES[char.universe];
-              const isSelected = selectedCharacterId === node.id;
+              if (selectedCharacterId === node.id) return null;
               const isHovered = hoveredNodeId === node.id;
               const isFocused = focusCharacterId === node.id;
               const isHighlighted = highlightedNodes.has(node.id);
@@ -1523,13 +1561,13 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
               const pillW = Math.max(displayName.length * 6.5 + 20, 58);
               const showName =
                 zoomK >= 0.8 ||
-                isSelected ||
                 isHovered ||
                 isFocused ||
                 (hasSpotlight && isHighlighted) ||
                 (char.isMain && !hasSpotlight && zoomK >= 0.3);
               const nameScale = zoomK >= 0.8 ? 1 : labelScale;
-              if (!showName) return null;
+              const labelY = node.y + node.radius + 16 * nameScale;
+              if (!showName || coversSelection(node.x, labelY, pillW * nameScale / 2, 10 * nameScale)) return null;
               return (
                 <g
                   key={`name-${node.id}`}
@@ -1547,18 +1585,18 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
                       width={pillW}
                       height={20}
                       rx={10}
-                      fill={isSelected ? '#1e293b' : '#080c17'}
-                      fillOpacity={isSelected || isHovered ? 0.96 : 0.9}
+                      fill="#080c17"
+                      fillOpacity={isHovered ? 0.96 : 0.9}
                       stroke={
-                        isSelected || isHovered ? uMeta.color : 'rgba(148,163,184,0.24)'
+                        isHovered ? uMeta.color : 'rgba(148,163,184,0.24)'
                       }
-                      strokeWidth={isSelected ? 1.3 : 0.95}
+                      strokeWidth={0.95}
                     />
                     <text
                       y={3.8}
                       textAnchor="middle"
                       fill={
-                        isSelected || isHovered
+                        isHovered
                           ? '#ffffff'
                           : char.external
                             ? '#cbd5e1'
@@ -1566,7 +1604,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
                       }
                       style={{
                         fontSize: node.radius >= 34 ? '11.5px' : '10.5px',
-                        fontWeight: char.isMain || isSelected ? 600 : 500,
+                        fontWeight: char.isMain ? 600 : 500,
                       }}
                     >
                       {displayName}
@@ -1587,6 +1625,10 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
                     ? `${link.data.label.slice(0, 26)}…`
                     : link.data.label;
                 const w = Math.max(text.length * 6.4 + 20, 48);
+                if (!isHovered && !showLabels &&
+                  coversSelection(geom.labelX, geom.labelY, w * edgeLabelScale / 2, 10.5 * edgeLabelScale)) {
+                  return null;
+                }
                 return (
                   <g
                     key={`lbl-${link.id}`}
@@ -1628,6 +1670,22 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
                 );
               })}
           </g>
+          {selectedNode && (
+            <g className="pointer-events-none" aria-hidden="true"
+              transform={`translate(${selectedNode.x},${selectedNode.y}) scale(${1 / zoomK})`}>
+              <circle r={selectedRadius + 3} stroke="#f2cd91" fill="none" />
+              <circle r={ringRadius} stroke="#f2cd91" strokeOpacity={0.7} fill="none" />
+              {Array.from({ length: 8 }, (_, i) => (
+                <path key={i} d="M0 -3.5 3 0 0 3.5 -3 0Z" fill="#f2cd91"
+                  transform={`rotate(${i * 45}) translate(0,${-ringRadius})`} />
+              ))}
+              <text textAnchor="middle" dominantBaseline="central" y={selectedNameY}
+                fill="#ffdcab" stroke="#090b12" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke"
+                style={{ fontFamily: 'Georgia, serif', fontSize: zoomK < 0.65 ? 14 : 19 }}>
+                {selectedNode.data.name}
+              </text>
+            </g>
+          )}
         </g>
       </svg>
 
@@ -1639,7 +1697,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
               No characters match these filters
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              Try toggling Solo Cast, External, Creator, or switching universes.
+              Try clearing the filters or selecting a different universe.
             </p>
           </div>
         </div>
@@ -1647,8 +1705,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 
       {/* Bottom-right camera controls */}
       <div
-        className={`fixed bottom-16 right-4 z-20 flex flex-col gap-1.5 transition-[right] sm:bottom-5 ${
-          selectedCharacterId || selectedEdgeId ? 'sm:right-[410px] sm:bottom-[64px]' : ''
+        className={`fixed bottom-16 right-4 z-20 flex flex-col gap-1.5 transition-[right] min-[1160px]:bottom-5 ${
+          selectedCharacterId || selectedEdgeId ? 'sm:right-[410px] min-[1160px]:bottom-16' : ''
         }`}
       >
         <div className="glass-panel flex flex-col overflow-hidden rounded-xl shadow-xl">

@@ -1,297 +1,198 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ExternalLink,
-  Eye,
-  EyeOff,
-  GitFork,
-  House,
-  LayoutGrid,
-  Search,
-  Tag,
-  Users,
-  X,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Maximize2, Search, SlidersHorizontal, X } from 'lucide-react';
 import { CharacterName } from './Icons';
-import { UNIVERSES, getInitials } from '../data/constants';
-import type { CharacterNode, LayoutMode } from '../types/graph';
+import {
+  LUMINA_DISTRICTS, UNIVERSES, UNIVERSE_ORDER, filterCharactersByOwner, getInitials,
+} from '../data/constants';
+import type { CharacterNode, LayoutMode, OwnerFilter, RelationshipEdge, UniverseId } from '../types/graph';
+
+export interface MapFilters {
+  owner: OwnerFilter;
+  universe: UniverseId | 'all';
+  district: string;
+  external: boolean;
+  solo: boolean;
+  labels: boolean;
+  layout: LayoutMode;
+}
+
+export const defaultFilters: MapFilters = {
+  owner: 'all', universe: 'all', district: 'all', external: true,
+  solo: true, labels: false, layout: 'clustered',
+};
 
 interface TopBarProps {
   characters: CharacterNode[];
+  relationships: RelationshipEdge[];
   sources: { label: string; url: string }[];
-  layoutMode: LayoutMode;
-  showExternal: boolean;
-  showSolo: boolean;
-  showLabels: boolean;
-  onChangeLayout: (mode: LayoutMode) => void;
-  onToggleExternal: () => void;
-  onToggleSolo: () => void;
-  onToggleLabels: () => void;
+  filters: MapFilters;
+  onApply: (filters: MapFilters, resetRelationships?: boolean) => void;
+  onFit: () => void;
   onJumpToCharacter: (id: string) => void;
-  searchInputRef: React.RefObject<HTMLInputElement | null>;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
-  characters,
-  sources,
-  layoutMode,
-  showExternal,
-  showSolo,
-  showLabels,
-  onChangeLayout,
-  onToggleExternal,
-  onToggleSolo,
-  onToggleLabels,
-  onJumpToCharacter,
-  searchInputRef,
-}) => {
+function FilterForm({ filters, characters, relationships, onApply }:
+  Pick<TopBarProps, 'filters' | 'characters' | 'relationships' | 'onApply'>) {
+  const [draft, setDraft] = useState(filters);
+  const matches = (owner: OwnerFilter) =>
+    filterCharactersByOwner(characters, relationships, owner, draft.external);
+  const cast = matches(draft.owner);
+  return (
+    <form className="grid gap-4 px-4 pb-4 text-[13px]" onSubmit={e => {
+      e.preventDefault();
+      onApply(draft);
+    }}>
+      <label className="filter-field">Universe
+        <select value={draft.universe} onChange={e => setDraft({
+          ...draft, universe: e.target.value as MapFilters['universe'], district: 'all',
+        })}>
+          <option value="all">All universes ({cast.length})</option>
+          {UNIVERSE_ORDER.map(id => {
+            const count = cast.filter(c => c.universe === id).length;
+            return <option key={id} value={id} disabled={!count}>{UNIVERSES[id].label} ({count})</option>;
+          })}
+        </select>
+      </label>
+      {draft.universe === 'tales-of-lumina' && (
+        <label className="filter-field">District
+          <select value={draft.district} onChange={e => setDraft({ ...draft, district: e.target.value })}>
+            <option value="all">All districts</option>
+            {LUMINA_DISTRICTS.map(d => <option key={d}>{d}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="filter-field">Creator
+        <select value={draft.owner} onChange={e => {
+          const owner = e.target.value as OwnerFilter;
+          const valid = matches(owner).some(c => c.universe === draft.universe);
+          setDraft({ ...draft, owner, universe: valid ? draft.universe : 'all', district: 'all' });
+        }}>
+          {(['all', 'bamitzevil', 'SleepiiRosiie'] as const).map(id =>
+            <option key={id} value={id}>{id === 'all' ? 'Both creators' : id} ({matches(id).length})</option>
+          )}
+        </select>
+      </label>
+      <label className="filter-field">Layout
+        <select value={draft.layout} onChange={e => setDraft({ ...draft, layout: e.target.value as LayoutMode })}>
+          <option value="clustered">Clustered</option>
+          <option value="force">Force</option>
+        </select>
+      </label>
+      {([['solo', 'Unconnected characters'], ['external', 'Mentioned characters'], ['labels', 'Relationship labels']] as const)
+        .map(([key, label]) => (
+          <label key={key} className="flex cursor-pointer items-center gap-2.5">
+            <input type="checkbox" className="size-4 accent-rose-300" checked={draft[key]}
+              onChange={e => setDraft({ ...draft, [key]: e.target.checked })} />
+            {label}
+          </label>
+        ))}
+      <button className="nav-btn active">Apply filters</button>
+      <button type="button" className="nav-btn" onClick={() => onApply(defaultFilters, true)}>Clear filters</button>
+    </form>
+  );
+}
+
+function CharacterSearch({ characters, onJumpToCharacter }:
+  Pick<TopBarProps, 'characters' | 'onJumpToCharacter'>) {
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const matches = characters.filter(c =>
+    [c.name, c.fullName, c.nickname, c.shortName, c.group, c.role, c.owner, UNIVERSES[c.universe].label, ...c.tags]
+      .join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  );
+  return (
+    <>
+      <input autoFocus type="search" aria-label="Find a character" placeholder="Name, creator or district…"
+        value={query} onChange={e => setQuery(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && matches.length) onJumpToCharacter(matches[0].id); }}
+        className="mx-4 mb-2 rounded-lg border border-white/10 bg-[#090c16] p-2.5 text-sm" />
+      <div className="atlas-scroll overflow-y-auto p-2">
+        {!matches.length && <p className="p-3 text-sm text-slate-400">No matching characters</p>}
+        {matches.map(c => (
+          <button key={c.id} onClick={() => onJumpToCharacter(c.id)}
+            className="flex w-full items-center gap-3 rounded-xl p-2 text-left text-[13px] hover:bg-white/10">
+            {c.avatar
+              ? <img className="size-10 shrink-0 rounded-full object-cover" alt="" referrerPolicy="no-referrer" src={c.avatar} />
+              : <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10">{getInitials(c.name)}</span>}
+            <span><CharacterName name={c.name} />
+              <small className="block text-xs text-slate-400">{c.group} · {c.owner || 'Mentioned'}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function TopBar({ sources, filters, characters, relationships, onApply, onFit, onJumpToCharacter }: TopBarProps) {
+  const [menu, setMenu] = useState<'find' | 'filters' | null>(null);
+  const header = useRef<HTMLElement>(null);
+  const active = (Object.keys(filters) as (keyof MapFilters)[]).some(key => filters[key] !== defaultFilters[key]);
 
   useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
+    function dismiss(e: PointerEvent) {
+      if (!header.current?.contains(e.target as Node)) setMenu(null);
+    }
+    function shortcut(e: KeyboardEvent) {
+      if (menu && e.key === 'Escape') {
+        e.preventDefault();
+        setMenu(null);
+        header.current?.querySelector<HTMLButtonElement>(`[aria-controls="${menu}"]`)?.focus();
+      } else if (e.key === '/' && !(e.target as HTMLElement)?.matches('input, textarea, select')) {
+        e.preventDefault();
+        setMenu('find');
       }
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', shortcut);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', shortcut);
     };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, []);
-
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return characters
-      .filter((c) => {
-        const hay = [
-          c.name,
-          c.fullName,
-          c.nickname,
-          c.group,
-          c.role,
-          c.owner,
-          UNIVERSES[c.universe].label,
-          ...c.tags,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return hay.includes(q);
-      })
-      .slice(0, 10);
-  }, [characters, query]);
+  }, [menu]);
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-wrap items-center justify-between gap-2 px-3 pt-3 sm:px-4">
-      {/* Brand mark */}
-      <div className="pointer-events-auto glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-2 shadow-xl">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500/30 via-fuchsia-500/20 to-emerald-400/25 ring-1 ring-white/15">
-          <House className="h-4 w-4 text-rose-200" />
-        </div>
-        <div className="leading-tight">
-          <div className="flex items-center gap-1.5">
-            <span className="font-display text-xs font-semibold tracking-wider text-white sm:text-sm">
-              bamitzevil <span className="text-rose-300">×</span> SleepiiRosiie
-            </span>
-            <span className="hidden text-slate-500 xl:inline">•</span>
-            <span className="hidden text-xs font-medium text-slate-300 xl:inline">
-              Character Relationship Atlas
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-2 text-[10.5px] text-slate-400">
-            {sources.map((src, i) => (
-              <React.Fragment key={src.url}>
-                {i > 0 && <span className="text-slate-600">/</span>}
-                <a
-                  href={src.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-0.5 transition hover:text-rose-300"
-                >
-                  {src.label}
-                  <ExternalLink className="h-2.5 w-2.5" />
-                </a>
-              </React.Fragment>
-            ))}
+    <header ref={header} className="atlas-nav">
+      <div className="flex items-center gap-2">
+        <svg className="w-8 sm:w-11" viewBox="0 0 48 48" fill="none" strokeWidth="2" aria-hidden="true">
+          <path d="M24 39C15 32 4 26 4 15C4 4 17 3 24 13C31 3 44 4 44 15C44 26 33 32 24 39Z" stroke="#f5a1bc"/>
+          <path d="M10 24L24 13L38 24L24 39ZM24 13V39" stroke="#ebca98" strokeWidth="1.6"/>
+          <g fill="#111622" stroke="#f5ce94"><circle cx="10" cy="24" r="3.5"/><circle cx="38" cy="24" r="3.5"/><circle cx="24" cy="39" r="3.5"/></g>
+          <circle cx="24" cy="13" r="4" stroke="#111622" fill="#f9a3bf"/>
+        </svg>
+        <div>
+          <h1 className="text-lg leading-tight sm:text-[22px]" style={{fontFamily: 'Georgia, serif'}}>Relationship Atlas</h1>
+          <div className="text-[10px] tracking-wide text-slate-300 sm:text-[11px]">
+            {sources.map((source, i) => <span key={source.url}>
+              {i > 0 && <span className="mx-1.5 text-rose-300">×</span>}
+              <a href={source.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{source.label}</a>
+            </span>)}
           </div>
         </div>
       </div>
-
-      {/* Live Search */}
-      <div
-        ref={wrapRef}
-        className="pointer-events-auto relative order-3 w-full max-w-md sm:order-2 sm:w-64 md:w-72 lg:w-80"
-      >
-        <div className="glass-panel flex items-center gap-2 rounded-2xl px-3 py-2 shadow-xl transition focus-within:border-rose-400/50 focus-within:ring-1 focus-within:ring-rose-400/30">
-          <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={query}
-            onFocus={() => setOpen(true)}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setOpen(true);
-            }}
-            placeholder="Search characters, creators, tags... (/)"
-            className="w-full bg-transparent text-xs text-slate-100 placeholder-slate-400 focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                searchInputRef.current?.focus();
-              }}
-              className="text-slate-400 transition hover:text-white"
-              aria-label="Clear search"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        {open && query.trim().length > 0 && (
-          <div className="glass-panel-strong atlas-scroll absolute left-0 right-0 top-full mt-2 max-h-80 overflow-y-auto rounded-2xl p-1.5 shadow-2xl">
-            {matches.length === 0 ? (
-              <div className="px-3 py-4 text-center text-xs text-slate-400">
-                No characters match &ldquo;{query}&rdquo;
-              </div>
-            ) : (
-              matches.map((c) => {
-                const u = UNIVERSES[c.universe];
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      onJumpToCharacter(c.id);
-                      setOpen(false);
-                      setQuery('');
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/10"
-                  >
-                    {c.avatar ? (
-                      <img
-                        src={c.avatar}
-                        alt={c.name}
-                        referrerPolicy="no-referrer"
-                        className="h-8 w-8 shrink-0 rounded-full object-cover ring-1"
-                        style={{ borderColor: u.color }}
-                      />
-                    ) : (
-                      <div
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-[10px] font-bold text-white"
-                        style={{
-                          background: `${u.color}33`,
-                          border: `1px solid ${u.color}66`,
-                        }}
-                      >
-                        {getInitials(c.name)}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-semibold text-white">
-                          <CharacterName name={c.name} iconClassName="h-3 w-3" />
-                        </span>
-                        {c.owner && (
-                          <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-medium text-slate-300">
-                            {c.external ? 'External' : c.owner}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: u.color }}
-                        />
-                        <span className="truncate">
-                          {u.shortLabel} · {c.group}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })
-            )}
+      <button className="nav-btn find" aria-label="Find a character" aria-controls="find" aria-expanded={menu === 'find'}
+        onClick={() => setMenu(menu === 'find' ? null : 'find')}>
+        <Search /><span>Find a character…</span><kbd>/</kbd>
+      </button>
+      <button className="nav-btn" aria-label="Fit all" title="Fit all" onClick={() => { setMenu(null); onFit(); }}>
+        <Maximize2 /><span>Fit all</span>
+      </button>
+      <button className={`nav-btn ${active ? 'active' : ''}`} aria-label="Filters" title="Filters"
+        aria-controls="filters" aria-expanded={menu === 'filters'}
+        onClick={() => setMenu(menu === 'filters' ? null : 'filters')}>
+        <SlidersHorizontal /><span>Filters</span>
+      </button>
+      {menu && (
+        <section className={`nav-drop atlas-scroll ${menu}`} id={menu}>
+          <div className="flex items-center justify-between py-2 pr-2 pl-4 text-[11px] tracking-widest text-slate-300 uppercase">
+            {menu === 'find' ? 'Find a character' : 'Map filters'}
+            <button className="rounded-lg p-2 hover:bg-white/10" aria-label="Close menu" onClick={() => setMenu(null)}><X size={16} /></button>
           </div>
-        )}
-      </div>
-
-      {/* Mode & View Toggles */}
-      <div className="pointer-events-auto order-2 flex items-center gap-1.5 sm:order-3">
-        <div className="glass-panel flex items-center rounded-2xl p-1 shadow-xl">
-          <button
-            type="button"
-            onClick={() => onChangeLayout('force')}
-            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition ${
-              layoutMode === 'force'
-                ? 'bg-white/15 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Organic force-directed layout"
-          >
-            <GitFork className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Force</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeLayout('clustered')}
-            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition ${
-              layoutMode === 'clustered'
-                ? 'bg-white/15 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Clean grouped constellation layout"
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Clustered</span>
-          </button>
-        </div>
-
-        <div className="glass-panel hidden items-center rounded-2xl p-1 shadow-xl md:flex">
-          <button
-            type="button"
-            onClick={onToggleExternal}
-            className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium transition ${
-              showExternal
-                ? 'bg-emerald-500/18 text-emerald-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Show or hide external & lore-mentioned characters"
-          >
-            <Users className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">External</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleSolo}
-            className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium transition ${
-              showSolo
-                ? 'bg-sky-500/18 text-sky-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Show or hide characters without connections"
-          >
-            {showSolo ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span className="hidden xl:inline">Solo Cast</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleLabels}
-            className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium transition ${
-              showLabels
-                ? 'bg-amber-500/18 text-amber-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-            title="Always show relationship labels on edges"
-          >
-            <Tag className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Labels</span>
-          </button>
-        </div>
-      </div>
+          {menu === 'find'
+            ? <CharacterSearch characters={characters} onJumpToCharacter={id => { onJumpToCharacter(id); setMenu(null); }} />
+            : <FilterForm filters={filters} characters={characters} relationships={relationships}
+                onApply={(next, reset) => { onApply(next, reset); setMenu(null); }} />}
+        </section>
+      )}
     </header>
   );
-};
+}

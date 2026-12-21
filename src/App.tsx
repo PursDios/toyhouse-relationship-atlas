@@ -1,41 +1,32 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import rawDataset from './data/graphData.json';
 import { FilterBar } from './components/FilterBar';
 import { GraphCanvas, type CameraRequest } from './components/GraphCanvas';
 import { InspectorDrawer } from './components/InspectorDrawer';
-import { TopBar } from './components/TopBar';
+import { TopBar, defaultFilters, type MapFilters } from './components/TopBar';
 import {
   RELATIONSHIP_ORDER,
   filterCharactersByOwner,
 } from './data/constants';
 import type {
   GraphDataset,
-  LayoutMode,
-  OwnerFilter,
   RelationshipType,
-  UniverseId,
 } from './types/graph';
 
 const dataset = rawDataset as GraphDataset;
 
 export default function App() {
-  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all');
-  const [selectedUniverse, setSelectedUniverse] = useState<UniverseId | 'all'>('all');
-  const [selectedDistrict, setSelectedDistrict] = useState<string>('all');
+  const [filters, setFilters] = useState(defaultFilters);
+  const { owner: ownerFilter, universe: selectedUniverse, district: selectedDistrict,
+    external: showExternal, solo: showSolo, labels: showLabels, layout: layoutMode } = filters;
   const [enabledRelTypes, setEnabledRelTypes] = useState<Set<RelationshipType>>(
     () => new Set(RELATIONSHIP_ORDER)
   );
-  const [showExternal, setShowExternal] = useState(true);
-  const [showSolo, setShowSolo] = useState(true);
-  const [showLabels, setShowLabels] = useState(false);
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>('clustered');
 
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [focusCharacterId, setFocusCharacterId] = useState<string | null>(null);
   const [cameraRequest, setCameraRequest] = useState<CameraRequest | null>(null);
-
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const bumpCamera = useCallback(
     (type: CameraRequest['type'], nodeId?: string) => {
@@ -46,13 +37,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isTyping =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT');
-
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
         if (selectedCharacterId || selectedEdgeId) {
           setSelectedCharacterId(null);
@@ -60,9 +45,6 @@ export default function App() {
         } else if (focusCharacterId) {
           setFocusCharacterId(null);
         }
-      } else if (e.key === '/' && !isTyping) {
-        e.preventDefault();
-        searchInputRef.current?.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -176,34 +158,14 @@ export default function App() {
     [dataset.meta]
   );
 
-  const handleSelectOwner = useCallback(
-    (owner: OwnerFilter) => {
-      setOwnerFilter(owner);
-      setSelectedDistrict('all');
-      setFocusCharacterId(null);
-      setTimeout(() => bumpCamera('fit'), 120);
-    },
-    [bumpCamera]
-  );
-
-  const handleSelectUniverse = useCallback(
-    (u: UniverseId | 'all') => {
-      setSelectedUniverse(u);
-      setSelectedDistrict('all');
-      setFocusCharacterId(null);
-      setTimeout(() => bumpCamera('fit'), 120);
-    },
-    [bumpCamera]
-  );
-
-  const handleSelectDistrict = useCallback(
-    (d: string) => {
-      setSelectedDistrict(d);
-      setFocusCharacterId(null);
-      setTimeout(() => bumpCamera('fit'), 120);
-    },
-    [bumpCamera]
-  );
+  const applyFilters = (filters: MapFilters, resetRelationships = false) => {
+    setFilters(filters);
+    if (resetRelationships) setEnabledRelTypes(new Set(RELATIONSHIP_ORDER));
+    setFocusCharacterId(null);
+    setSelectedCharacterId(null);
+    setSelectedEdgeId(null);
+    setTimeout(() => bumpCamera('fit'), 120);
+  };
 
   const handleToggleRelType = useCallback((type: RelationshipType) => {
     setEnabledRelTypes((prev) => {
@@ -221,34 +183,23 @@ export default function App() {
     (id: string) => {
       const target = dataset.characters.find((c) => c.id === id);
       if (!target) return;
-      if (target.external && !showExternal) setShowExternal(true);
-      if (ownerFilter !== 'all') {
+      if (!visibleCharacters.some(c => c.id === id)) {
         const inOwnerView = filterCharactersByOwner(
-          dataset.characters,
-          dataset.relationships,
-          ownerFilter,
-          true
-        ).some((c) => c.id === id);
-        if (!inOwnerView) {
-          setOwnerFilter('all');
-        }
-      }
-      if (selectedUniverse !== 'all' && target.universe !== selectedUniverse) {
-        setSelectedUniverse('all');
-        setSelectedDistrict('all');
+          dataset.characters, dataset.relationships, ownerFilter, true
+        ).some(c => c.id === id);
+        setFocusCharacterId(null);
+        setFilters(prev => ({
+          ...prev, external: prev.external || !!target.external, solo: true,
+          owner: inOwnerView ? prev.owner : 'all',
+          universe: prev.universe === target.universe ? prev.universe : 'all',
+          district: 'all',
+        }));
       }
       setSelectedEdgeId(null);
       setSelectedCharacterId(id);
       setTimeout(() => bumpCamera('focus-node', id), 80);
     },
-    [
-      dataset.characters,
-      dataset.relationships,
-      showExternal,
-      ownerFilter,
-      selectedUniverse,
-      bumpCamera,
-    ]
+    [visibleCharacters, ownerFilter, bumpCamera]
   );
 
   const handleSelectCharacter = useCallback((id: string | null) => {
@@ -284,41 +235,28 @@ export default function App() {
       <TopBar
         characters={dataset.characters}
         sources={sources}
-        layoutMode={layoutMode}
-        showExternal={showExternal}
-        showSolo={showSolo}
-        showLabels={showLabels}
-        onChangeLayout={setLayoutMode}
-        onToggleExternal={() => setShowExternal((v) => !v)}
-        onToggleSolo={() => setShowSolo((v) => !v)}
-        onToggleLabels={() => setShowLabels((v) => !v)}
+        filters={filters}
+        relationships={dataset.relationships}
+        onApply={applyFilters}
+        onFit={() => {
+          setSelectedCharacterId(null);
+          setSelectedEdgeId(null);
+          setFocusCharacterId(null);
+          bumpCamera('fit');
+        }}
         onJumpToCharacter={handleJumpToCharacter}
-        searchInputRef={searchInputRef}
       />
 
       <FilterBar
-        allCharacters={dataset.characters}
-        allRelationships={dataset.relationships}
-        ownerFilter={ownerFilter}
-        selectedUniverse={selectedUniverse}
-        selectedDistrict={selectedDistrict}
         enabledRelTypes={enabledRelTypes}
-        showExternal={showExternal}
-        showSolo={showSolo}
-        showLabels={showLabels}
         focusCharacterName={focusCharacterName}
-        onSelectOwner={handleSelectOwner}
-        onSelectUniverse={handleSelectUniverse}
-        onSelectDistrict={handleSelectDistrict}
         onToggleRelType={handleToggleRelType}
         onResetRelTypes={() => setEnabledRelTypes(new Set(RELATIONSHIP_ORDER))}
-        onToggleExternal={() => setShowExternal((v) => !v)}
-        onToggleSolo={() => setShowSolo((v) => !v)}
-        onToggleLabels={() => setShowLabels((v) => !v)}
         onExitFocus={() => setFocusCharacterId(null)}
       />
 
       <InspectorDrawer
+        key={selectedCharacterId ?? selectedEdgeId}
         selectedCharacter={selectedCharacter}
         selectedEdge={selectedEdge}
         allCharacters={dataset.characters}
