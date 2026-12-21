@@ -12,9 +12,11 @@ import {
 } from 'd3-force';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
-import { Focus, Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
 import {
-  RELATIONSHIP_ORDER,
+  Briefcase, Focus, Heart, HeartHandshake, House, Infinity as InfinityIcon, Maximize2,
+  Minus, Orbit, Plus, RotateCcw, Sun, Zap, type LucideIcon,
+} from 'lucide-react';
+import {
   RELATIONSHIP_TYPES,
   UNIVERSES,
   getInitials,
@@ -23,6 +25,7 @@ import type {
   CharacterNode,
   LayoutMode,
   RelationshipEdge,
+  RelationshipType,
   UniverseId,
 } from '../types/graph';
 
@@ -441,117 +444,55 @@ function computeClusteredPositions(
   return { positions, badges };
 }
 
-interface CurvedEdgeGeometry {
-  path: string;
-  labelX: number;
-  labelY: number;
+// Only the drawn lines are grouped. The simulation and dossier keep each perspective.
+const LINE_STYLE: Record<RelationshipType, { icon: LucideIcon; color: string }> = {
+  family: { icon: House, color: '#94c4ff' },
+  found_family: { icon: HeartHandshake, color: '#76e0ce' },
+  complicated: { icon: InfinityIcon, color: '#d0a4ff' },
+  antagonistic: { icon: Zap, color: '#ff887e' },
+  romantic: { icon: Heart, color: '#fda9d4' },
+  friendship: { icon: Sun, color: '#f4cd80' },
+  work_loyalty: { icon: Briefcase, color: '#adc2de' },
+  shared_group: { icon: Orbit, color: '#b9bad3' },
+};
+
+function groupLines(links: SimLink[]) {
+  const pairs = new Map<string, Map<RelationshipType, SimLink[]>>();
+  for (const link of links) {
+    const key = [link.sourceId, link.targetId].sort().join('__');
+    const types = pairs.get(key) ?? new Map<RelationshipType, SimLink[]>();
+    const perspectives = types.get(link.data.type) ?? [];
+    perspectives.push(link);
+    types.set(link.data.type, perspectives);
+    pairs.set(key, types);
+  }
+  return Array.from(pairs.values()).flatMap(types => {
+    const lines = Array.from(types.values());
+    const start = lines[0][0].sourceId;
+    return lines.map((links, i) => ({
+      links,
+      // Measure the offset from the same end even when the second link is reversed.
+      bend: lines.length === 1 ? 0.09 :
+        (i - (lines.length - 1) / 2) * 0.48 * (links[0].sourceId === start ? 1 : -1),
+    }));
+  });
 }
 
-function pointToQuadMidDistance(
-  sx: number,
-  sy: number,
-  mx: number,
-  my: number,
-  tx: number,
-  ty: number,
-  px: number,
-  py: number
-): number {
-  let minD = Infinity;
-  for (let i = 1; i <= 5; i++) {
-    const t = i / 6;
-    const inv = 1 - t;
-    const x = inv * inv * sx + 2 * inv * t * mx + t * t * tx;
-    const y = inv * inv * sy + 2 * inv * t * my + t * t * ty;
-    const d = Math.hypot(x - px, y - py);
-    if (d < minD) minD = d;
-  }
-  return minD;
-}
-
-function buildCurvedEdge(
-  sx: number,
-  sy: number,
-  tx: number,
-  ty: number,
-  sr: number,
-  tr: number,
-  baseOffset: number,
-  isParallel: boolean,
-  labelT: number,
-  directed: boolean,
-  sourceId: string,
-  targetId: string,
-  allNodes: SimNode[]
-): CurvedEdgeGeometry {
-  const dx = tx - sx;
-  const dy = ty - sy;
-  const dist = Math.hypot(dx, dy) || 1;
-  const ux = dx / dist;
-  const uy = dy / dist;
-  const nx = -uy;
-  const ny = ux;
-
-  let chosenOffset = baseOffset;
-
-  // Obstacle-dodging curve adjustment for single (non-parallel) edges
-  if (!isParallel && dist > 110) {
-    const evalClearance = (offset: number) => {
-      const mx = (sx + tx) / 2 + nx * offset;
-      const my = (sy + ty) / 2 + ny * offset;
-      let minClear = Infinity;
-      for (const n of allNodes) {
-        if (n.id === sourceId || n.id === targetId) continue;
-        const d = pointToQuadMidDistance(sx, sy, mx, my, tx, ty, n.x, n.y);
-        const clear = d - (n.radius + 32);
-        if (clear < minClear) minClear = clear;
-      }
-      return minClear;
-    };
-
-    if (evalClearance(0) < 0) {
-      const candidates = [58, -58, 102, -102, 148, -148];
-      let bestOffset = 0;
-      let bestClear = evalClearance(0);
-      for (const c of candidates) {
-        const clear = evalClearance(c);
-        if (clear >= 0) {
-          bestOffset = c;
-          break;
-        }
-        if (clear > bestClear) {
-          bestClear = clear;
-          bestOffset = c;
-        }
-      }
-      chosenOffset = bestOffset;
-    }
-  }
-
-  const mx = (sx + tx) / 2 + nx * chosenOffset;
-  const my = (sy + ty) / 2 + ny * chosenOffset;
-
-  const sdX = mx - sx;
-  const sdY = my - sy;
-  const sdLen = Math.hypot(sdX, sdY) || 1;
-  const x1 = sx + (sdX / sdLen) * (sr + 3);
-  const y1 = sy + (sdY / sdLen) * (sr + 3);
-
-  const tdX = tx - mx;
-  const tdY = ty - my;
-  const tdLen = Math.hypot(tdX, tdY) || 1;
-  const endPad = directed ? tr + 8 : tr + 3;
-  const x2 = tx - (tdX / tdLen) * endPad;
-  const y2 = ty - (tdY / tdLen) * endPad;
-
-  const invT = 1 - labelT;
-  const lx = invT * invT * x1 + 2 * invT * labelT * mx + labelT * labelT * x2;
-  const ly = invT * invT * y1 + 2 * invT * labelT * my + labelT * labelT * y2;
-
+function lineCurve(s: SimNode, t: SimNode, bend: number) {
+  const dx = t.x - s.x;
+  const dy = t.y - s.y;
+  const length = Math.hypot(dx, dy);
+  const offset = bend * Math.min(1, 320 / (length || 1));
+  const mx = s.x + dx / 2 - dy * offset;
+  const my = s.y + dy / 2 + dx * offset;
+  // Start and end behind the portraits, which are rendered above the lines.
   return {
-    path: `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
-    labelX: lx,
-    labelY: ly,
+    path: `M ${s.x} ${s.y} Q ${mx} ${my} ${t.x} ${t.y}`,
+    length,
+    pointAt(f: number) {
+      const factor = 2 * f * (1 - f) * offset;
+      return { x: s.x + dx * f - dy * factor, y: s.y + dy * f + dx * factor };
+    },
   };
 }
 
@@ -693,45 +634,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     return map;
   }, [characters, relationships]);
 
-  // Parallel/reciprocal curve separation + staggered label positions
-  const edgeCurveMeta = useMemo(() => {
-    const groups = new Map<string, RelationshipEdge[]>();
-    for (const r of relationships) {
-      const a = r.source < r.target ? r.source : r.target;
-      const b = r.source < r.target ? r.target : r.source;
-      const key = `${a}__${b}`;
-      const list = groups.get(key) ?? [];
-      list.push(r);
-      groups.set(key, list);
-    }
-
-    const meta = new Map<
-      string,
-      { offset: number; canonicalFlip: number; isParallel: boolean; labelT: number }
-    >();
-    for (const [key, list] of groups.entries()) {
-      const [canonA] = key.split('__');
-      const count = list.length;
-      list.sort((x, y) => x.id.localeCompare(y.id));
-      list.forEach((edge, idx) => {
-        const flip = edge.source === canonA ? 1 : -1;
-        if (count === 1) {
-          meta.set(edge.id, { offset: 0, canonicalFlip: flip, isParallel: false, labelT: 0.5 });
-        } else {
-          const step = 56;
-          const centered = (idx - (count - 1) / 2) * step;
-          const labelT = idx % 2 === 0 ? 0.42 : 0.58;
-          meta.set(edge.id, {
-            offset: centered === 0 ? step * 0.65 : centered,
-            canonicalFlip: flip,
-            isParallel: true,
-            labelT,
-          });
-        }
-      });
-    }
-    return meta;
-  }, [relationships]);
+  const lines = useMemo(() => groupLines(renderLinks), [renderLinks]);
 
   useEffect(() => {
     if (!svgRef.current) return;
@@ -1155,85 +1058,42 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     return map;
   }, [renderNodes]);
 
-  // Precompute all curved edge geometries once per tick so paths & top-layer labels stay aligned
-  const computedEdges = useMemo(() => {
-    return renderLinks
-      .map((link) => {
-        const s = nodeLookup.get(link.sourceId);
-        const t = nodeLookup.get(link.targetId);
-        if (!s || !t) return null;
-        const relMeta = RELATIONSHIP_TYPES[link.data.type];
-        const meta = edgeCurveMeta.get(link.id) ?? {
-          offset: 0,
-          canonicalFlip: 1,
-          isParallel: false,
-          labelT: 0.5,
-        };
-        const geom = buildCurvedEdge(
-          s.x,
-          s.y,
-          t.x,
-          t.y,
-          s.radius,
-          t.radius,
-          meta.offset * meta.canonicalFlip,
-          meta.isParallel,
-          meta.labelT,
-          link.data.directed,
-          link.sourceId,
-          link.targetId,
-          renderNodes
-        );
-        const isHighlighted = highlightedEdges.has(link.id);
-        const isSelected = selectedEdgeId === link.id;
-        const isHovered = hoveredEdgeId === link.id;
-        const crossCluster =
-          layoutMode === 'clustered' && getClusterKey(s.data) !== getClusterKey(t.data);
-        const opacity = hasSpotlight
-          ? isHighlighted
-            ? 1
-            : 0.1
-          : crossCluster
-            ? 0.2
-            : link.data.type === 'shared_group'
-              ? 0.5
-              : 0.82;
-        const shouldShowLabel =
-          showLabels || isSelected || isHovered || (hasSpotlight && isHighlighted);
-        return {
-          link,
-          relMeta,
-          geom,
-          isHighlighted,
-          isSelected,
-          isHovered,
-          opacity,
-          shouldShowLabel,
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [
-    renderLinks,
-    nodeLookup,
-    edgeCurveMeta,
-    renderNodes,
-    highlightedEdges,
-    selectedEdgeId,
-    hoveredEdgeId,
-    hasSpotlight,
-    showLabels,
-    layoutMode,
-  ]);
+  const computedEdges = lines.flatMap(({ links, bend }) => {
+    const link = links.find(l => l.id === selectedEdgeId) ??
+      links.find(l => l.sourceId === selectedCharacterId) ?? links[0];
+    // Keep the curve fixed when a click changes which perspective opens first.
+    const s = nodeLookup.get(links[0].sourceId);
+    const t = nodeLookup.get(links[0].targetId);
+    if (!s || !t) return [];
+    const isHighlighted = links.some(l => highlightedEdges.has(l.id));
+    const isSelected = link.id === selectedEdgeId;
+    const isHovered = links.some(l => l.id === hoveredEdgeId);
+    const sameCluster = layoutMode !== 'clustered' || getClusterKey(s.data) === getClusterKey(t.data);
+    const opacity = isHighlighted ? 1 : hasSpotlight
+      ? (sameCluster ? 0.34 : 0.14)
+      : (sameCluster ? 0.8 : 0.23);
+    const type = link.data.type;
+    const { color, icon: Icon } = LINE_STYLE[type];
+    const description = links.map(l => l.data.label).join(' / ');
+    const title = `${RELATIONSHIP_TYPES[type].label}: ${s.data.name} & ${t.data.name} — ${description}`;
+    return [{
+      link, perspectives: links, color, Icon, title, isSelected, isHovered, isHighlighted, opacity,
+      connected: link.sourceId === selectedCharacterId || link.targetId === selectedCharacterId,
+      geom: lineCurve(s, t, bend),
+    }];
+  });
 
   const selectedNode = selectedCharacterId ? nodeLookup.get(selectedCharacterId) : null;
   const selectedRadius = selectedNode ? selectedNode.radius * zoomK : 0;
   const ringRadius = selectedRadius + (zoomK < 0.65 ? 7 : 11);
   const nameOffset = ringRadius + (zoomK < 0.65 ? 14 : 18);
-  // Keep the selected name clear of the original relationship annotations.
-  const crowdedBelow = selectedNode && computedEdges.some(({ geom, shouldShowLabel }) =>
-    shouldShowLabel && Math.abs((geom.labelX - selectedNode.x) * zoomK) < 130 &&
-    Math.abs((geom.labelY - selectedNode.y) * zoomK - nameOffset) < 22
-  );
+  // Leave room on the busier side of the portrait for relationship symbols.
+  const crowdedBelow = selectedNode && computedEdges.some(({ geom, connected }) => {
+    if (!connected && !showLabels) return false;
+    const { x, y } = geom.pointAt(0.5);
+    return Math.abs((x - selectedNode.x) * zoomK) < 130 &&
+      Math.abs((y - selectedNode.y) * zoomK - nameOffset) < 22;
+  });
   const selectedNameY = crowdedBelow ? -nameOffset : nameOffset;
   // Labels are drawn above the portraits. Reserve the selected portrait and name
   // in screen pixels, even while the map is zoomed out.
@@ -1247,8 +1107,60 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
   }
 
   const labelScale = Math.min(Math.max(1, 0.9 / zoomK), 6);
-  const edgeLabelScale = Math.min(Math.max(1, 0.65 / zoomK), 5);
   const badgeScale = Math.min(Math.max(1, 0.75 / zoomK), 2.6);
+
+  // Reserve the same name boxes used by the portrait layer. Try the centre of
+  // each curve first, then slide along it until the icon clears nearby artwork.
+  const nameScale = zoomK >= 0.8 ? 1 : labelScale;
+  const namePills = renderNodes.flatMap(node => {
+    const char = node.data;
+    const isHovered = hoveredNodeId === node.id;
+    const isHighlighted = highlightedNodes.has(node.id);
+    const showName = zoomK >= 0.8 || isHovered || focusCharacterId === node.id ||
+      (hasSpotlight && isHighlighted) || (char.isMain && !hasSpotlight && zoomK >= 0.3);
+    if (!showName || selectedCharacterId === node.id) return [];
+    const displayName = char.shortName ?? char.name;
+    const pillW = Math.max(displayName.length * 6.5 + 20, 58);
+    const labelY = node.y + node.radius + 16 * nameScale;
+    if (coversSelection(node.x, labelY, pillW * nameScale / 2, 10 * nameScale)) return [];
+    return [{ node, char, isHovered, isHighlighted, displayName, pillW, labelY }];
+  });
+
+  const badgeRadius = Math.min(13, Math.max(8, zoomK * 17));
+  const occupied: { x: number; y: number }[] = [];
+  const annotations = computedEdges.flatMap(edge => {
+    const { geom, isHighlighted, connected } = edge;
+    // The explicit text-label mode still exposes each directional record.
+    if (showLabels) {
+      return edge.perspectives.map((link, i, list) => {
+        const fraction = (i + 1) / (list.length + 1);
+        return { ...edge, link, ...geom.pointAt(fraction) };
+      });
+    }
+    if (!isHighlighted && !connected && (selectedNode || zoomK < 0.95)) return [];
+    if (geom.length * zoomK < 48) return [];
+
+    const gap = badgeRadius + 2;
+    for (const fraction of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74]) {
+      const { x, y } = geom.pointAt(fraction);
+      if (coversSelection(x, y, gap, gap)) continue;
+      if (renderNodes.some(n => (Math.hypot(x - n.x, y - n.y) - n.radius) * zoomK < gap)) continue;
+      if (namePills.some(p =>
+        Math.abs(x - p.node.x) * zoomK < gap + p.pillW * nameScale * zoomK / 2 &&
+        Math.abs(y - p.labelY) * zoomK < gap + 10 * nameScale * zoomK
+      )) continue;
+      if (clusterBadges.some(b => {
+        const headingY = b.y - b.ry - 8 - (b.sublabel ? 11 : 5) * badgeScale;
+        return Math.abs(x - b.x) * zoomK < gap + b.label.length * 6 * badgeScale * zoomK &&
+          Math.abs(y - headingY) * zoomK < gap + (b.sublabel ? 15 : 9) * badgeScale * zoomK;
+      })) continue;
+      if (occupied.some(p => Math.hypot(x - p.x, y - p.y) * zoomK < 2 * gap)) continue;
+      occupied.push({ x, y });
+      return [{ ...edge, x, y }];
+    }
+    return [];
+  });
+  const annotationScale = showLabels ? Math.min(Math.max(1, 0.65 / zoomK), 5) : 1 / zoomK;
 
   const triggerLocalZoom = (mode: 'fit' | 'in' | 'out') => {
     if (mode === 'fit') fitNodesToView(renderNodes, 400);
@@ -1280,24 +1192,6 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
         }}
       >
         <defs>
-          {RELATIONSHIP_ORDER.map((type) => {
-            const meta = RELATIONSHIP_TYPES[type];
-            return (
-              <marker
-                key={type}
-                id={`arrow-${type}`}
-                viewBox="0 0 10 10"
-                refX="7"
-                refY="5"
-                markerWidth="6.5"
-                markerHeight="6.5"
-                orient="auto"
-              >
-                <path d="M 0 1.2 L 9 5 L 0 8.8 L 2.2 5 Z" fill={meta.color} />
-              </marker>
-            );
-          })}
-
           {Object.keys(UNIVERSES).map((uId) => {
             const u = UNIVERSES[uId as UniverseId];
             return (
@@ -1367,62 +1261,35 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             </g>
           )}
 
-          {/* Layer 1: Relationship Edges */}
+          {/* Layer 1: one soft curve per pair and relationship type. */}
           <g>
-            {computedEdges.map(({ link, relMeta, geom, isHighlighted, isSelected, isHovered, opacity }) => {
-              const strokeW = isSelected
-                ? 3.4
-                : isHovered || isHighlighted
-                  ? 2.7
-                  : 1.85;
-              return (
-                <g
-                  key={link.id}
-                  style={{ opacity, transition: 'opacity 180ms ease' }}
+            {computedEdges.map(({ link, color, title, geom, isHighlighted, isSelected, isHovered, opacity }) => (
+              <g key={link.id} style={{ opacity, transition: 'opacity 180ms ease' }}>
+                <path
+                  d={geom.path}
+                  fill="none"
+                  stroke={color}
+                  vectorEffect="non-scaling-stroke"
+                  strokeWidth={isSelected || isHovered ? 2.4 : isHighlighted ? 1.9 : Math.min(1.55, zoomK * 1.8 + 0.3)}
+                  strokeDasharray={RELATIONSHIP_TYPES[link.data.type].strokeDasharray ? '5 5' : undefined}
+                  strokeLinecap="round"
+                  className="pointer-events-none"
+                />
+                <path
+                  d={geom.path}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={Math.min(16, 24 * zoomK)}
+                  vectorEffect="non-scaling-stroke"
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredEdgeId(link.id)}
+                  onMouseLeave={() => setHoveredEdgeId(null)}
+                  onClick={() => onSelectEdge(link.id)}
                 >
-                  <path
-                    d={geom.path}
-                    fill="none"
-                    stroke={relMeta.color}
-                    strokeWidth={strokeW}
-                    strokeDasharray={relMeta.strokeDasharray}
-                    strokeLinecap="round"
-                    markerEnd={
-                      link.data.directed ? `url(#arrow-${link.data.type})` : undefined
-                    }
-                    className={
-                      isSelected
-                        ? 'selected-edge-glow pointer-events-none'
-                        : 'pointer-events-none'
-                    }
-                  />
-                  {(isSelected || isHovered) && (
-                    <path
-                      d={geom.path}
-                      fill="none"
-                      stroke={relMeta.color}
-                      strokeWidth={9}
-                      strokeOpacity={0.22}
-                      strokeLinecap="round"
-                      className="pointer-events-none"
-                    />
-                  )}
-                  <path
-                    d={geom.path}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth={16}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredEdgeId(link.id)}
-                    onMouseLeave={() => setHoveredEdgeId(null)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectEdge(link.id);
-                    }}
-                  />
-                </g>
-              );
-            })}
+                  <title>{title}</title>
+                </path>
+              </g>
+            ))}
           </g>
 
           {/* Layer 2: Character Nodes */}
@@ -1550,24 +1417,8 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 
           {/* Layer 2b: Name pills above every node so neighbours never cover them */}
           <g className="pointer-events-none">
-            {renderNodes.map((node) => {
-              const char = node.data;
+            {namePills.map(({ node, char, isHovered, isHighlighted, displayName, pillW }) => {
               const uMeta = UNIVERSES[char.universe];
-              if (selectedCharacterId === node.id) return null;
-              const isHovered = hoveredNodeId === node.id;
-              const isFocused = focusCharacterId === node.id;
-              const isHighlighted = highlightedNodes.has(node.id);
-              const displayName = char.shortName ?? char.name;
-              const pillW = Math.max(displayName.length * 6.5 + 20, 58);
-              const showName =
-                zoomK >= 0.8 ||
-                isHovered ||
-                isFocused ||
-                (hasSpotlight && isHighlighted) ||
-                (char.isMain && !hasSpotlight && zoomK >= 0.3);
-              const nameScale = zoomK >= 0.8 ? 1 : labelScale;
-              const labelY = node.y + node.radius + 16 * nameScale;
-              if (!showName || coversSelection(node.x, labelY, pillW * nameScale / 2, 10 * nameScale)) return null;
               return (
                 <g
                   key={`name-${node.id}`}
@@ -1615,60 +1466,51 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             })}
           </g>
 
-          {/* Layer 3: Dedicated Edge Annotations Layer (always crisp above lines) */}
+          {/* Layer 3: keep the clickable symbols a readable size as the map zooms. */}
           <g>
-            {computedEdges
-              .filter((e) => e.shouldShowLabel)
-              .map(({ link, relMeta, geom, isSelected, isHovered, opacity }) => {
-                const text =
-                  link.data.label.length > 28
-                    ? `${link.data.label.slice(0, 26)}…`
-                    : link.data.label;
-                const w = Math.max(text.length * 6.4 + 20, 48);
-                if (!isHovered && !showLabels &&
-                  coversSelection(geom.labelX, geom.labelY, w * edgeLabelScale / 2, 10.5 * edgeLabelScale)) {
-                  return null;
-                }
-                return (
-                  <g
-                    key={`lbl-${link.id}`}
-                    transform={`translate(${geom.labelX.toFixed(1)}, ${geom.labelY.toFixed(1)}) scale(${edgeLabelScale})`}
-                    style={{ opacity: isSelected || isHovered ? 1 : opacity, transition: 'opacity 180ms ease' }}
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredEdgeId(link.id)}
-                    onMouseLeave={() => setHoveredEdgeId(null)}
-                    onClick={(e) => {
-                      e.stopPropagation();
+            {annotations.map(({ link, color, Icon, title, x, y, isHighlighted, opacity }) => {
+              const active = selectedEdgeId === link.id || hoveredEdgeId === link.id;
+              const text = link.data.label.length > 28 ? link.data.label.slice(0, 26) + '…' : link.data.label;
+              const width = Math.max(48, text.length * 6.4 + 20);
+              return (
+                <g
+                  key={link.id}
+                  transform={`translate(${x},${y}) scale(${annotationScale})`}
+                  className="cursor-pointer"
+                  opacity={isHighlighted ? 1 : showLabels ? opacity : 0.75}
+                  role="button"
+                  aria-label={title}
+                  tabIndex={0}
+                  onMouseEnter={() => setHoveredEdgeId(link.id)}
+                  onMouseLeave={() => setHoveredEdgeId(null)}
+                  onClick={() => onSelectEdge(link.id)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
                       onSelectEdge(link.id);
-                    }}
-                  >
-                    <rect
-                      x={-w / 2}
-                      y={-10.5}
-                      width={w}
-                      height={21}
-                      rx={10.5}
-                      fill="#080c17"
-                      fillOpacity={0.94}
-                      stroke={relMeta.color}
-                      strokeOpacity={isSelected || isHovered ? 0.95 : 0.55}
-                      strokeWidth={isSelected || isHovered ? 1.4 : 1.05}
-                    />
-                    <text
-                      y={3.8}
-                      textAnchor="middle"
-                      fill={isSelected || isHovered ? '#ffffff' : '#f1f5f9'}
-                      style={{
-                        fontSize: '10.5px',
-                        fontWeight: 600,
-                        letterSpacing: '0.01em',
-                      }}
-                    >
-                      {text}
-                    </text>
-                  </g>
-                );
-              })}
+                    }
+                  }}
+                >
+                  <title>{title}</title>
+                  {showLabels ? (
+                    <>
+                      <rect x={-width / 2} y={-10.5} width={width} height={21} rx={10.5}
+                        fill="#080c17" stroke={color} strokeOpacity={active ? 1 : 0.55} />
+                      <text y={3.8} textAnchor="middle" fill="#f1f5f9" fontSize="10.5" fontWeight="600">
+                        {text}
+                      </text>
+                    </>
+                  ) : (
+                    <>
+                      <circle r={badgeRadius} stroke={color} strokeOpacity={active ? 1 : 0.7}
+                        fill={active ? color : '#111625'} />
+                      <Icon x={-badgeRadius * 0.6} y={-badgeRadius * 0.6} size={badgeRadius * 1.2}
+                        color={active ? '#090b12' : color} strokeWidth={1.8} pointerEvents="none" />
+                    </>
+                  )}
+                </g>
+              );
+            })}
           </g>
           {selectedNode && (
             <g className="pointer-events-none" aria-hidden="true"
