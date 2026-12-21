@@ -20,6 +20,12 @@ test('different types stay on separate lines', () => {
   assert.equal(lines.length, 2);
 });
 
+test('a private connection stays selectable alongside a public one of the same type', () => {
+  const extra = link('b', 'A', 'B', 'family');
+  extra.data.private = true;
+  assert.equal(groupLines([link('a', 'A', 'B', 'family'), extra]).length, 2);
+});
+
 test('reversing a relationship preserves its curve', () => {
   const A = node('A', 0, 0);
   const B = node('B', 300, 100);

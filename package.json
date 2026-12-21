@@ -12,7 +12,11 @@
     "typecheck": "tsc --noEmit",
     "validate": "node scripts/validate-data.mjs",
     "test": "node --test \"src/**/*.test.ts\"",
-    "test:camera": "node --test tests/camera.test.mjs"
+    "test:camera": "node --test tests/camera.test.mjs",
+    "test:private": "node --experimental-strip-types --test tests/after-dark.test.mjs",
+    "private:preview": "npm run validate && npm run build -- --outDir dist/night && node scripts/export-prototype.mjs --night",
+    "private:open": "node --experimental-strip-types scripts/after-dark.mjs open",
+    "private:seal": "node --experimental-strip-types scripts/after-dark.mjs seal"
   },
   "dependencies": {
     "d3-force": "^3.0.0",

@@ -1,15 +1,16 @@
-import type { RelationshipType } from '../../types/graph.ts';
 import type { SimLink, SimNode } from './types.ts';
 
 // Only the drawn lines are grouped. The simulation and dossier keep each perspective.
 export function groupLines(links: SimLink[]) {
-  const pairs = new Map<string, Map<RelationshipType, SimLink[]>>();
+  const pairs = new Map<string, Map<string, SimLink[]>>();
   for (const link of links) {
     const key = [link.sourceId, link.targetId].sort().join('__');
-    const types = pairs.get(key) ?? new Map<RelationshipType, SimLink[]>();
-    const perspectives = types.get(link.data.type) ?? [];
+    const types = pairs.get(key) ?? new Map<string, SimLink[]>();
+    // A private connection gets its own curve even when it shares a public type.
+    const group = link.data.private ? 'private-' + link.data.type : link.data.type;
+    const perspectives = types.get(group) ?? [];
     perspectives.push(link);
-    types.set(link.data.type, perspectives);
+    types.set(group, perspectives);
     pairs.set(key, types);
   }
   return Array.from(pairs.values()).flatMap(types => {

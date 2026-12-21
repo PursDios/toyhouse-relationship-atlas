@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ArrowRight, User } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Moon, User } from 'lucide-react';
 import { CharacterName, RelationshipIcon, stripHeartEmojis } from '../Icons';
 import { RELATIONSHIP_TYPES } from '../../data/constants';
 import { orderPairEdges } from '../../data/relationshipPair';
@@ -23,7 +23,7 @@ export function RelationshipDossier({
 
   // Both perspectives of the pair, selected edge first.
   const sortedPairEdges = orderPairEdges(allRelationships, selectedEdge);
-  const pairEdges = sortedPairEdges;
+  const twoSided = selectedEdge.directed && sortedPairEdges.some(r => r.source === selectedEdge.target);
 
   return (
         <div className="space-y-4">
@@ -42,7 +42,7 @@ export function RelationshipDossier({
 
             <div className="flex flex-col items-center gap-1 px-1">
               {selectedEdge.directed ? (
-                pairEdges.length > 1 ? (
+                twoSided ? (
                   <ArrowLeftRight className="h-5 w-5 text-rose-300" />
                 ) : (
                   <ArrowRight className="h-5 w-5 text-rose-300" />
@@ -51,7 +51,7 @@ export function RelationshipDossier({
                 <ArrowLeftRight className="h-5 w-5 text-sky-300" />
               )}
               <span className="text-[9.5px] font-medium tracking-wider text-slate-400 uppercase">
-                {pairEdges.length > 1 ? 'Two-Sided' : selectedEdge.directed ? 'Directed' : 'Mutual'}
+                    {twoSided ? 'Two-Sided' : selectedEdge.directed ? 'Directed' : 'Mutual'}
               </span>
             </div>
 
@@ -105,6 +105,7 @@ export function RelationshipDossier({
                         <RelationshipIcon type={edge.type} className="h-3 w-3 shrink-0" />
                         {meta.label}
                       </span>
+                      {edge.private && <span className="night-tag"><Moon className="night-mark" />Private</span>}
                       {edge.inferred && (
                         <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9.5px] font-medium text-slate-300">
                           Inferred

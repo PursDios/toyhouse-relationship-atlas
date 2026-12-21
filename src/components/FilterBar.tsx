@@ -1,25 +1,27 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { Moon, X } from 'lucide-react';
 import { LINE_STYLE, LEGEND_ORDER } from './Icons';
 import { RELATIONSHIP_TYPES } from '../data/constants';
-import type { RelationshipType } from '../types/graph';
+import type { RelationshipFilter } from '../types/graph';
 
 interface FilterBarProps {
-  enabledRelTypes: Set<RelationshipType>;
+  unlocked: boolean;
+  enabledRelTypes: Set<RelationshipFilter>;
   focusCharacterName: string | null;
-  onToggleRelType: (t: RelationshipType) => void;
+  onToggleRelType: (t: RelationshipFilter) => void;
   onResetRelTypes: () => void;
   onExitFocus: () => void;
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({
+  unlocked,
   enabledRelTypes,
   focusCharacterName,
   onToggleRelType,
   onResetRelTypes,
   onExitFocus,
 }) => {
-  const allRelActive = enabledRelTypes.size === LEGEND_ORDER.length;
+  const allRelActive = enabledRelTypes.size === LEGEND_ORDER.length + (unlocked ? 1 : 0);
   return (
     <>
       <div className="pointer-events-none fixed top-20 left-3 z-20">
@@ -63,6 +65,14 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               </button>
             );
           })}
+          {unlocked && (
+            <button type="button" className="private-filter"
+              aria-pressed={enabledRelTypes.has('private')}
+              title="Show or hide private relationships on the map"
+              onClick={() => onToggleRelType('private')}>
+              <Moon size={16} aria-hidden="true" /> Private
+            </button>
+          )}
         </div>
         {!allRelActive && (
           <button type="button" className="restore-relationships" onClick={onResetRelTypes}>

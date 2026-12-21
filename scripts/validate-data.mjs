@@ -46,6 +46,21 @@ try {
 
 const errors = [];
 
+// Catch accidental plaintext or extra fields before producing a Pages artifact.
+try {
+  const file = JSON.parse(fs.readFileSync(new URL('../src/data/afterDark.json', import.meta.url), 'utf8'));
+  if (file.version !== 1 || Object.keys(file).length !== 4 ||
+      ![file.salt, file.iv, file.ciphertext].every(value =>
+        typeof value === 'string' && Buffer.from(value, 'base64').toString('base64') === value) ||
+      Buffer.from(file.salt, 'base64').length !== 16 || Buffer.from(file.iv, 'base64').length !== 12 ||
+      Buffer.from(file.ciphertext, 'base64').length < 16) throw new Error();
+} catch {
+  errors.push('Expected an encrypted After dark file. Run npm run private:seal with a valid draft.');
+}
+if (data.lore || data.characters?.some?.(c => 'privateLore' in c) || data.relationships?.some?.(r => 'private' in r)) {
+  errors.push('Private fields found in the public graph. Keep them in the separate encrypted layer.');
+}
+
 if (!Array.isArray(data.characters)) {
   errors.push('data.characters must be an array.');
 }

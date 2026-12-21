@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Moon } from 'lucide-react';
 import { LINE_STYLE } from '../Icons';
 import { RELATIONSHIP_TYPES, UNIVERSES, getInitials } from '../../data/constants';
 import type { LayoutMode, RelationshipType } from '../../types/graph';
@@ -60,11 +61,11 @@ export function computeEdges(args: {
     const sameCluster = layoutMode !== 'clustered' || getClusterKey(s.data) === getClusterKey(t.data);
     const opacity = isHighlighted ? 1 : hasSpotlight
       ? (sameCluster ? 0.34 : 0.14)
-      : (sameCluster ? 0.8 : 0.23);
+      : link.data.private ? 0.98 : (sameCluster ? 0.8 : 0.23);
     const type = link.data.type;
-    const { color, icon: Icon } = LINE_STYLE[type];
+    const { color, icon: Icon } = link.data.private ? { color: 'var(--private-link)', icon: Moon } : LINE_STYLE[type];
     const description = links.map(l => l.data.label).join(' / ');
-    const title = `${RELATIONSHIP_TYPES[type].label}: ${s.data.name} & ${t.data.name} — ${description}`;
+    const title = `${link.data.private ? 'Private · ' : ''}${RELATIONSHIP_TYPES[type].label}: ${s.data.name} & ${t.data.name} — ${description}`;
     return [{
       link, perspectives: links, color, Icon, title, isSelected, isHovered, isHighlighted, opacity,
       connected: link.sourceId === selectedCharacterId || link.targetId === selectedCharacterId,
@@ -80,6 +81,7 @@ export const ClusterIslands: React.FC<{ badges: ClusterBadge[]; badgeScale: numb
     {badges.map((b) => (
       <g key={b.key} transform={`translate(${b.x}, ${b.y})`}>
         <ellipse
+          className="cluster-boundary"
           rx={b.rx}
           ry={b.ry}
           fill={b.color}
@@ -131,13 +133,18 @@ export const EdgeCurves: React.FC<{
   <g>
     {edges.map(({ link, color, title, geom, isHighlighted, isSelected, isHovered, opacity }) => (
       <g key={link.id} style={{ opacity, transition: 'opacity 180ms ease' }}>
+        {link.data.private && (
+          <path d={geom.path} fill="none" stroke="#39050e" strokeWidth="5"
+            vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        )}
         <path
           d={geom.path}
           fill="none"
           stroke={color}
           vectorEffect="non-scaling-stroke"
-          strokeWidth={isSelected || isHovered ? 2.4 : isHighlighted ? 1.9 : Math.min(1.55, zoomK * 1.8 + 0.3)}
-          strokeDasharray={RELATIONSHIP_TYPES[link.data.type].strokeDasharray ? '5 5' : undefined}
+          strokeWidth={link.data.private ? (isSelected || isHovered ? 3.6 : 2.7)
+            : isSelected || isHovered ? 2.4 : isHighlighted ? 1.9 : Math.min(1.55, zoomK * 1.8 + 0.3)}
+          strokeDasharray={link.data.private ? '11 4' : RELATIONSHIP_TYPES[link.data.type].strokeDasharray ? '5 5' : undefined}
           strokeLinecap="round"
           className="pointer-events-none"
         />
@@ -367,7 +374,7 @@ export const AnnotationLayer: React.FC<{
           key={link.id}
           transform={`translate(${x},${y}) scale(${annotationScale})`}
           className="cursor-pointer"
-          opacity={isHighlighted ? 1 : showLabels ? opacity : 0.75}
+          opacity={isHighlighted ? 1 : showLabels || link.data.private ? opacity : 0.75}
           role="button"
           aria-label={title}
           tabIndex={0}
@@ -385,17 +392,17 @@ export const AnnotationLayer: React.FC<{
           {showLabels ? (
             <>
               <rect x={-width / 2} y={-10.5} width={width} height={21} rx={10.5}
-                fill="#080c17" stroke={color} strokeOpacity={active ? 1 : 0.55} />
+                fill={link.data.private ? '#30060e' : '#080c17'} stroke={color} strokeOpacity={active || link.data.private ? 1 : 0.55} />
               <text y={3.8} textAnchor="middle" fill="#f1f5f9" fontSize="10.5" fontWeight="600">
                 {text}
               </text>
             </>
           ) : (
             <>
-              <circle r={badgeRadius} stroke={color} strokeOpacity={active ? 1 : 0.7}
-                fill={active ? color : '#111625'} />
+              <circle r={badgeRadius} stroke={color} strokeOpacity={active || link.data.private ? 1 : 0.7}
+                fill={active ? color : link.data.private ? '#620715' : '#111625'} />
               <Icon x={-badgeRadius * 0.6} y={-badgeRadius * 0.6} size={badgeRadius * 1.2}
-                color={active ? '#090b12' : color} strokeWidth={1.8} pointerEvents="none" />
+                color={link.data.private ? '#fff1e9' : active ? '#090b12' : color} strokeWidth={1.8} pointerEvents="none" />
             </>
           )}
         </g>

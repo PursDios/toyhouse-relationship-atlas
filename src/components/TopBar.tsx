@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Maximize2, Search, SlidersHorizontal, X } from 'lucide-react';
+import { LockKeyhole, Maximize2, Moon, Search, SlidersHorizontal, X } from 'lucide-react';
+import { PrivateIndex, UnlockForm } from './AfterDark';
+import './after-dark.css';
 import { CharacterName } from './Icons';
 import {
   LUMINA_DISTRICTS, UNIVERSES, UNIVERSE_ORDER, filterCharactersByOwner, getInitials,
 } from '../data/constants';
-import type { CharacterNode, LayoutMode, OwnerFilter, RelationshipEdge, UniverseId } from '../types/graph';
+import type { CharacterNode, GraphDataset, LayoutMode, OwnerFilter, RelationshipEdge, UniverseId } from '../types/graph';
 
 export interface MapFilters {
   owner: OwnerFilter;
@@ -22,6 +24,10 @@ export const defaultFilters: MapFilters = {
 };
 
 interface TopBarProps {
+  publicAtlas: GraphDataset;
+  unlocked: boolean;
+  onChangeLayer: (graph: GraphDataset | null) => void;
+  onInspect: (id: string) => void;
   characters: CharacterNode[];
   relationships: RelationshipEdge[];
   sources: { label: string; url: string }[];
@@ -123,9 +129,11 @@ function CharacterSearch({ characters, onJumpToCharacter }:
   );
 }
 
-export function TopBar({ sources, filters, characters, relationships, onApply, onFit, onJumpToCharacter }: TopBarProps) {
-  const [menu, setMenu] = useState<'find' | 'filters' | null>(null);
+export function TopBar({ sources, filters, characters, relationships, onApply, onFit, onJumpToCharacter,
+  publicAtlas, unlocked, onChangeLayer, onInspect }: TopBarProps) {
+  const [menu, setMenu] = useState<'find' | 'filters' | 'night' | null>(unlocked ? 'night' : null);
   const header = useRef<HTMLElement>(null);
+  const lockLabel = unlocked ? 'After dark' : 'Unlock';
   const active = (Object.keys(filters) as (keyof MapFilters)[]).some(key => filters[key] !== defaultFilters[key]);
 
   useEffect(() => {
@@ -154,10 +162,13 @@ export function TopBar({ sources, filters, characters, relationships, onApply, o
     <header ref={header} className="atlas-nav">
       <div className="flex items-center gap-2">
         <svg className="w-8 sm:w-11" viewBox="0 0 48 48" fill="none" strokeWidth="2" aria-hidden="true">
-          <path d="M24 39C15 32 4 26 4 15C4 4 17 3 24 13C31 3 44 4 44 15C44 26 33 32 24 39Z" stroke="#f5a1bc"/>
-          <path d="M10 24L24 13L38 24L24 39ZM24 13V39" stroke="#ebca98" strokeWidth="1.6"/>
-          <g fill="#111622" stroke="#f5ce94"><circle cx="10" cy="24" r="3.5"/><circle cx="38" cy="24" r="3.5"/><circle cx="24" cy="39" r="3.5"/></g>
-          <circle cx="24" cy="13" r="4" stroke="#111622" fill="#f9a3bf"/>
+          <path d="M24 39C15 32 4 26 4 15C4 4 17 3 24 13C31 3 44 4 44 15C44 26 33 32 24 39Z"
+            fill={unlocked ? '#b60e28' : 'none'} stroke={unlocked ? '#e62c42' : '#f5a1bc'}/>
+          {!unlocked && <>
+            <path d="M10 24L24 13L38 24L24 39ZM24 13V39" stroke="#ebca98" strokeWidth="1.6"/>
+            <g fill="#111622" stroke="#f5ce94"><circle cx="10" cy="24" r="3.5"/><circle cx="38" cy="24" r="3.5"/><circle cx="24" cy="39" r="3.5"/></g>
+            <circle cx="24" cy="13" r="4" stroke="#111622" fill="#f9a3bf"/>
+          </>}
         </svg>
         <div>
           <h1 className="text-lg leading-tight sm:text-[22px]" style={{fontFamily: 'Georgia, serif'}}>Relationship Atlas</h1>
@@ -181,13 +192,25 @@ export function TopBar({ sources, filters, characters, relationships, onApply, o
         onClick={() => setMenu(menu === 'filters' ? null : 'filters')}>
         <SlidersHorizontal /><span>Filters</span>
       </button>
+      <button className={unlocked ? 'nav-btn night-toggle' : 'nav-btn lock-toggle'} aria-label={lockLabel} title={lockLabel}
+        aria-controls="night" aria-expanded={menu === 'night'}
+        onClick={() => setMenu(menu === 'night' ? null : 'night')}>
+        {unlocked ? <><Moon /><span>After dark</span></> : <LockKeyhole />}
+      </button>
       {menu && (
         <section className={`nav-drop atlas-scroll ${menu}`} id={menu}>
           <div className="flex items-center justify-between py-2 pr-2 pl-4 text-[11px] tracking-widest text-slate-300 uppercase">
-            {menu === 'find' ? 'Find a character' : 'Map filters'}
+            {menu === 'find' ? 'Find a character' : menu === 'filters' ? 'Map filters'
+              : unlocked ? 'After dark' : <label htmlFor="passphrase">Password</label>}
             <button className="rounded-lg p-2 hover:bg-white/10" aria-label="Close menu" onClick={() => setMenu(null)}><X size={16} /></button>
           </div>
-          {menu === 'find'
+          {menu === 'night' ? (unlocked
+            ? <PrivateIndex characters={characters} relationships={relationships}
+                onInspect={id => { setMenu(null); onInspect(id); }}
+                onJump={id => { setMenu(null); onJumpToCharacter(id); }}
+                onLock={() => onChangeLayer(null)} />
+            : <UnlockForm graph={publicAtlas} onUnlock={onChangeLayer} />)
+          : menu === 'find'
             ? <CharacterSearch characters={characters} onJumpToCharacter={id => { onJumpToCharacter(id); setMenu(null); }} />
             : <FilterForm filters={filters} characters={characters} relationships={relationships}
                 onApply={(next, reset) => { onApply(next, reset); setMenu(null); }} />}

@@ -89,7 +89,7 @@ export function placeAnnotations<E extends AnnotatedEdge>(args: {
         return { ...edge, link, ...geom.pointAt(fraction) };
       });
     }
-    if (!isHighlighted && !connected && (selectedNode || zoomK < 0.95)) return [];
+    if (!isHighlighted && !connected && (selectedNode || (!edge.link.data.private && zoomK < 0.95))) return [];
     if (geom.length * zoomK < 48) return [];
 
     const gap = badgeRadius + 2;

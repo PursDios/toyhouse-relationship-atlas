@@ -3,7 +3,7 @@ import type {
   CharacterNode,
   OwnerFilter,
   RelationshipEdge,
-  RelationshipType,
+  RelationshipFilter,
   UniverseId,
 } from '../types/graph.ts';
 
@@ -23,7 +23,7 @@ export interface VisibleGraph {
 export function computeVisibleGraph(
   dataset: { characters: CharacterNode[]; relationships: RelationshipEdge[] },
   filters: VisibleGraphFilters,
-  enabledRelTypes: ReadonlySet<RelationshipType>,
+  enabledRelTypes: ReadonlySet<RelationshipFilter>,
   focusCharacterId: string | null
 ): VisibleGraph {
   const { characters, relationships } = dataset;
@@ -45,16 +45,13 @@ export function computeVisibleGraph(
     return !inDistrictView || inDistrictView.has(c.id);
   });
 
-  const idSet = new Set(universeOk.map((c) => c.id));
-  let edges = relationships.filter(
-    (r) => enabledRelTypes.has(r.type) && idSet.has(r.source) && idSet.has(r.target)
-  );
+  const enabled = relationships.filter(r => enabledRelTypes.has(r.private ? 'private' : r.type));
   let nodes = universeOk;
 
   if (focusCharacterId) {
     const hopIds = new Set<string>([focusCharacterId]);
-    for (const r of relationships) {
-      if (enabledRelTypes.has(r.type) && (r.source === focusCharacterId || r.target === focusCharacterId)) {
+    for (const r of enabled) {
+      if (r.source === focusCharacterId || r.target === focusCharacterId) {
         hopIds.add(r.source);
         hopIds.add(r.target);
       }
@@ -62,11 +59,10 @@ export function computeVisibleGraph(
     nodes = characters.filter(
       (c) => hopIds.has(c.id) && (showExternal || !c.external || c.id === focusCharacterId)
     );
-    const finalSet = new Set(nodes.map((c) => c.id));
-    edges = relationships.filter(
-      (r) => enabledRelTypes.has(r.type) && finalSet.has(r.source) && finalSet.has(r.target)
-    );
-  } else if (!showSolo) {
+  }
+  const ids = new Set(nodes.map(c => c.id));
+  const edges = enabled.filter(r => ids.has(r.source) && ids.has(r.target));
+  if (!focusCharacterId && !showSolo) {
     const connected = new Set<string>();
     for (const r of edges) {
       connected.add(r.source);

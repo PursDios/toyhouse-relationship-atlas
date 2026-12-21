@@ -20,6 +20,9 @@ export type RelationshipType =
   | 'work_loyalty'
   | 'shared_group';
 
+// Private edges have their own map switch but keep their type in the dossiers.
+export type RelationshipFilter = RelationshipType | 'private';
+
 export interface CharacterTheme {
   title: string;
   url?: string;
@@ -50,6 +53,7 @@ export interface CharacterNode {
   traits?: string[];
   theme?: CharacterTheme;
   summary?: string;
+  privateLore?: string;
 }
 
 export interface RelationshipEdge {
@@ -62,6 +66,7 @@ export interface RelationshipEdge {
   hearts?: number;
   description: string;
   inferred?: boolean;
+  private?: boolean;
 }
 
 export interface GraphDataset {

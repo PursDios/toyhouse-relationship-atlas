@@ -8,18 +8,38 @@ import { RELATIONSHIP_ORDER, filterCharactersByOwner } from './data/constants';
 import { computeVisibleGraph } from './data/visibleGraph';
 import type {
   GraphDataset,
-  RelationshipType,
+  RelationshipFilter,
 } from './types/graph';
 
-const dataset = rawDataset as GraphDataset;
+const publicAtlas = rawDataset as GraphDataset;
+
+function allRelationshipFilters(unlocked: boolean) {
+  const filters = new Set<RelationshipFilter>(RELATIONSHIP_ORDER);
+  if (unlocked) filters.add('private');
+  return filters;
+}
 
 export default function App() {
+  const [unlocked, setUnlocked] = useState<GraphDataset | null>(null);
+  useEffect(() => {
+    const lock = () => setUnlocked(null);
+    window.addEventListener('pagehide', lock);
+    return () => window.removeEventListener('pagehide', lock);
+  }, []);
+  // Discard all graph caches, selections and dossier state when changing layers.
+  return <Atlas key={unlocked ? 'private' : 'public'} dataset={unlocked ?? publicAtlas}
+    onChangeLayer={setUnlocked} />;
+}
+
+function Atlas({ dataset, onChangeLayer }: {
+  dataset: GraphDataset;
+  onChangeLayer: (graph: GraphDataset | null) => void;
+}) {
   const [filters, setFilters] = useState(defaultFilters);
   const { owner: ownerFilter, universe: selectedUniverse, district: selectedDistrict,
     external: showExternal, solo: showSolo, labels: showLabels, layout: layoutMode } = filters;
-  const [enabledRelTypes, setEnabledRelTypes] = useState<Set<RelationshipType>>(
-    () => new Set(RELATIONSHIP_ORDER)
-  );
+  const unlocked = dataset !== publicAtlas;
+  const [enabledRelTypes, setEnabledRelTypes] = useState(() => allRelationshipFilters(unlocked));
 
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -52,7 +72,7 @@ export default function App() {
   const { visibleCharacters, visibleRelationships } = useMemo(
     () => computeVisibleGraph(dataset, filters, enabledRelTypes, focusCharacterId),
     // layout/labels changes don't affect the graph; list the fields it reads
-    [ownerFilter, selectedUniverse, selectedDistrict, showExternal, showSolo, enabledRelTypes, focusCharacterId]
+    [dataset, ownerFilter, selectedUniverse, selectedDistrict, showExternal, showSolo, enabledRelTypes, focusCharacterId]
   );
 
   const selectedCharacter = useMemo(
@@ -89,14 +109,17 @@ export default function App() {
 
   const applyFilters = (filters: MapFilters, resetRelationships = false) => {
     setFilters(filters);
-    if (resetRelationships) setEnabledRelTypes(new Set(RELATIONSHIP_ORDER));
+    if (resetRelationships) setEnabledRelTypes(allRelationshipFilters(unlocked));
     setFocusCharacterId(null);
     setSelectedCharacterId(null);
     setSelectedEdgeId(null);
     bumpCamera('fit'); // GraphCanvas waits for the new layout before fitting
   };
 
-  const handleToggleRelType = useCallback((type: RelationshipType) => {
+  const handleToggleRelType = useCallback((type: RelationshipFilter) => {
+    if (type === 'private' && selectedEdge?.private && enabledRelTypes.has(type)) {
+      setSelectedEdgeId(null);
+    }
     setEnabledRelTypes((prev) => {
       const next = new Set(prev);
       if (next.has(type)) {
@@ -106,7 +129,7 @@ export default function App() {
       }
       return next;
     });
-  }, []);
+  }, [selectedEdge, enabledRelTypes]);
 
   const handleJumpToCharacter = useCallback(
     (id: string) => {
@@ -128,7 +151,7 @@ export default function App() {
       setSelectedCharacterId(id);
       bumpCamera('focus-node', id); // applied once the layout contains the character
     },
-    [visibleCharacters, ownerFilter, bumpCamera]
+    [dataset, visibleCharacters, ownerFilter, bumpCamera]
   );
 
   const handleSelectCharacter = useCallback((id: string | null) => {
@@ -146,7 +169,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#090b12]">
+    <div className="relative h-full w-full overflow-hidden bg-[#090b12]" data-after-dark={unlocked || undefined}>
       <GraphCanvas
         characters={visibleCharacters}
         relationships={visibleRelationships}
@@ -162,6 +185,10 @@ export default function App() {
       />
 
       <TopBar
+        publicAtlas={publicAtlas}
+        unlocked={unlocked}
+        onChangeLayer={onChangeLayer}
+        onInspect={handleSelectEdge}
         characters={dataset.characters}
         sources={sources}
         filters={filters}
@@ -177,10 +204,11 @@ export default function App() {
       />
 
       <FilterBar
+        unlocked={unlocked}
         enabledRelTypes={enabledRelTypes}
         focusCharacterName={focusCharacterName}
         onToggleRelType={handleToggleRelType}
-        onResetRelTypes={() => setEnabledRelTypes(new Set(RELATIONSHIP_ORDER))}
+        onResetRelTypes={() => setEnabledRelTypes(allRelationshipFilters(unlocked))}
         onExitFocus={() => setFocusCharacterId(null)}
       />
 

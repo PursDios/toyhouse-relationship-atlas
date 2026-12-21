@@ -1,0 +1,181 @@
+.atlas-nav .night-toggle {
+  white-space: nowrap;
+}
+.atlas-nav .lock-toggle {
+  padding: 0;
+  width: 37px;
+}
+.atlas-nav .night {
+  background: #151113;
+  border-color: #62232d;
+  color: #fff0ef;
+  padding-bottom: 10px;
+}
+.atlas-nav .night:has(.night-form) {
+  width: min(300px, 100% - 28px);
+}
+.night label { color: #ffe3dd; }
+.night-form, .night-index {
+  min-height: 0;
+  padding: 0 16px 6px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.night h2 {
+  font: 22px/1.25 Georgia, serif;
+  color: #ffe4de;
+}
+.night p {
+  color: #d9bdcd;
+  margin: 8px 0 14px;
+}
+.night-input-row, .night-field, .night-action, .night-tools, .night-entry, .night-tag, .night-lore h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.night-field {
+  min-width: 0;
+  flex: 1;
+  border-radius: 9px;
+  background: #0b090a;
+  border: 1px solid #62232d;
+}
+.night-field input {
+  min-width: 0;
+  flex: 1;
+  padding-left: 12px;
+  font-size: 16px;
+  outline: none;
+  caret-color: #ff858b;
+}
+.night-field:focus-within { border-color: #ff858b; }
+.atlas-nav .night-field input:focus-visible, .atlas-nav .night-tools h2:focus { outline: none; }
+.night-field button { padding: 12px; color: #ccb8b6; }
+.night-field button:hover { color: #fff0ef; }
+.night svg { width: 16px; height: 16px; flex: none; }
+.night-action {
+  width: 42px;
+  height: 42px;
+  justify-content: center;
+  border-radius: 9px;
+  background: #a40e24;
+  border: 1px solid #ce1835;
+  color: #fff0ef;
+}
+.night-action:hover { background: #c0132d; }
+.night-action:disabled { opacity: .75; cursor: wait; }
+.night p[role=alert] { color: #ffacb3; margin-bottom: 0; }
+.night-index { display: flex; flex-direction: column; }
+.night-tools { justify-content: space-between; padding-bottom: 12px; }
+.night-entry {
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+  border-top: 1px solid #ffced425;
+  padding: 11px 2px;
+  gap: 12px;
+}
+.night-entry span { flex: 1; overflow-wrap: anywhere; }
+.night-entry small { display: block; color: #d3afc1; font-size: 12px; }
+.night-entry svg, .night-entry:hover, .night-lore h3, .night-tag { color: #ff97b2; }
+.night-entry svg:last-child { width: 14px; }
+.night details[open] summary svg:last-child { transform: rotate(90deg); }
+.night details button { margin-bottom: 12px; }
+.night details p, .night-lore p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.night-lore { margin-bottom: 16px; }
+.night-lore h3 { font: 18px Georgia, serif; margin-bottom: 6px; }
+.night-mark { width: 14px; height: 14px; color: #ff97b2; flex: none; }
+.night-tag { font-size: 11px; gap: 4px; }
+
+[data-after-dark] {
+  --private-link: #ce1835;
+  --night-accent: #ff858b;
+  --night-border: #62232d;
+}
+[data-after-dark] .atlas-canvas-bg {
+  background: #040405 radial-gradient(#b4a5a517 1px, transparent 1px) -1px -1px / 34px 34px;
+}
+/* Keep each group's coloured outline readable even at the overview zoom. */
+[data-after-dark] .cluster-boundary {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.25px;
+  stroke-dasharray: 5 4;
+  stroke-opacity: .58;
+  fill-opacity: .09;
+}
+[data-after-dark] :is(.atlas-nav, .relationship-footer, .glass-panel) {
+  background: #100d0f;
+  border-color: var(--night-border);
+}
+[data-after-dark] .atlas-nav {
+  background: linear-gradient(102deg, #27090f, #100c0e 36%, #140b0e);
+  --panel-line: #49232b;
+}
+[data-after-dark] .atlas-nav h1 { color: #fff0e9; }
+[data-after-dark] .atlas-nav a:hover { color: var(--night-accent); }
+[data-after-dark] :is(.profile-panel, .glass-panel-strong, .nav-drop) {
+  background: #151113;
+  border-color: var(--night-border);
+}
+[data-after-dark] .profile-panel > :first-child { background: #200f14; }
+[data-after-dark] .profile-intro {
+  background: radial-gradient(ellipse at 50% 34%, #71081b66, transparent 72%);
+}
+[data-after-dark] .profile-tabs button[aria-pressed=true] {
+  color: #ffb1ad;
+  border-color: var(--private-link);
+}
+[data-after-dark] .atlas-nav :is(.find.nav-btn, select, input) {
+  background: #0b090a;
+  border-color: #46262b;
+}
+[data-after-dark] .atlas-nav .nav-btn:hover { background: #381219; }
+.atlas-nav .lock-toggle[aria-expanded=true],
+[data-after-dark] .atlas-nav :is(.nav-btn.active, .night-toggle) {
+  background: #590c19;
+  border-color: #a72b3b;
+  color: #ffe3dd;
+}
+[data-after-dark] .atlas-nav .night-toggle:hover { background: #771124; }
+[data-after-dark] :is(.night-entry svg, .night-entry:hover, .night-mark, .night-tag, .night-lore h3) {
+  color: var(--night-accent);
+}
+[data-after-dark] .night h2 { color: #ffede6; }
+[data-after-dark] .night-entry small { color: #ccb8b6; }
+[data-after-dark] .relationship-key .private-filter {
+  color: var(--night-accent);
+  font-weight: 600;
+}
+.private-filter svg {
+  color: #ff6272;
+  fill: var(--private-link);
+}
+@media (min-width: 541px) and (max-width: 860px) {
+  [data-after-dark] .relationship-key { column-gap: 6px; }
+}
+@media (min-width: 386px) and (max-width: 440px) {
+  [data-after-dark] .relationship-footer { padding-inline: 3px; }
+  [data-after-dark] .relationship-key { column-gap: 0; }
+  [data-after-dark] .relationship-key button { padding-inline: 3px; font-size: 10.5px; }
+}
+@media (max-width: 385px) {
+  [data-after-dark] { --legend-height: 94px; }
+  [data-after-dark]:has(.restore-relationships) { --legend-height: 122px; }
+  [data-after-dark] .relationship-key {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    column-gap: 6px;
+  }
+}
+@media (max-width: 870px) {
+  .atlas-nav .night-toggle span { display: none; }
+}
+@media (max-width: 715px) {
+  .atlas-nav > .nav-btn:not(.find) span { display: none; }
+  .atlas-nav > .nav-btn.find { justify-content: center; }
+}
+@media (max-width: 374px) {
+  .atlas-nav > .nav-btn { width: 30px; flex-shrink: 0; }
+  .atlas-nav h1 { font-size: 15px; }
+}

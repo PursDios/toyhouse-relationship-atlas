@@ -19,6 +19,22 @@ test('default filters show 99 characters and 93 relationships', () => {
   assert.equal(g.visibleRelationships.length, 93);
 });
 
+test('private links filter independently of their public type in overview and focus', () => {
+  const [a, b, c] = dataset.characters;
+  const shared = { ...dataset.relationships[0], source: a.id, target: b.id };
+  const hidden = { ...shared, id: 'private-test', target: c.id, private: true };
+  const sample = { characters: [a, b, c], relationships: [shared, hidden] };
+  for (const focus of [null, a.id]) {
+    const options = { ...defaults, solo: false };
+    const normal = computeVisibleGraph(sample, options, all, focus);
+    assert.deepEqual(normal.visibleRelationships, [shared]);
+    assert.deepEqual(normal.visibleCharacters, [a, b]);
+    const privateOnly = computeVisibleGraph(sample, options, new Set(['private']), focus);
+    assert.deepEqual(privateOnly.visibleRelationships, [hidden]);
+    assert.deepEqual(privateOnly.visibleCharacters, [a, c]);
+  }
+});
+
 test('owner filter keeps owned characters and externals linked to them', () => {
   const g = computeVisibleGraph(dataset, { ...defaults, owner: 'bamitzevil' }, all, null);
   const ids = new Set(g.visibleCharacters.map((c: any) => c.id));

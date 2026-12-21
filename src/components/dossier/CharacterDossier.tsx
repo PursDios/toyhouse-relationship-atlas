@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ArrowLeft, ArrowLeftRight, ArrowRight, ExternalLink, Focus, Music,
+  ArrowLeft, ArrowLeftRight, ArrowRight, ExternalLink, Focus, Moon, Music,
   BookOpen, Cake, ContactRound, Drama, PawPrint, Ruler, Users, VenusAndMars, Sparkles,
 } from 'lucide-react';
 import { CharacterName, RelationshipIcon } from '../Icons';
@@ -126,6 +126,7 @@ export function CharacterDossier({ character: c, allCharacters, allRelationships
                           className="flex w-full items-center gap-1.5 py-1 text-left text-xs text-slate-300 hover:text-white"
                           title={`Inspect ${meta.label} relationship`}>
                           <RelationshipIcon type={edge.type} style={{ color: meta.color }} />
+                          {edge.private && <Moon className="night-mark" aria-label="Private" />}
                           <Direction className="size-3 shrink-0" />
                           <span className="flex-1">{edge.label}{edge.inferred && ' (inferred)'}</span>
                           <HeartMeter hearts={edge.hearts} color={meta.color} />
@@ -140,7 +141,11 @@ export function CharacterDossier({ character: c, allCharacters, allRelationships
         )}
         {tab === 'Lore' && (
           <>
-            <p>{c.summary || 'No lore recorded yet.'}</p>
+            {c.privateLore && <section className="night-lore">
+              <h3><Moon className="night-mark" /> After dark</h3>
+              <p>{c.privateLore}</p>
+            </section>}
+            <p>{c.summary || (!c.privateLore && 'No lore recorded yet.')}</p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {c.tags.map(t => <span key={t} className="rounded-md bg-indigo-500/15 px-2 py-1 text-xs text-indigo-200">#{t}</span>)}
             </div>
