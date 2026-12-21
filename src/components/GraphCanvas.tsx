@@ -1,48 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  forceCollide,
-  forceLink,
-  forceManyBody,
-  forceSimulation,
-  forceX,
-  forceY,
-  type Simulation,
-  type SimulationLinkDatum,
-  type SimulationNodeDatum,
-} from 'd3-force';
-import { select } from 'd3-selection';
-import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { Focus, Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
-import { LINE_STYLE } from './Icons';
-import {
-  RELATIONSHIP_TYPES,
-  UNIVERSES,
-  getInitials,
-} from '../data/constants';
+import { UNIVERSES } from '../data/constants';
 import type {
   CharacterNode,
   LayoutMode,
   RelationshipEdge,
-  RelationshipType,
   UniverseId,
 } from '../types/graph';
-
-interface SimNode extends SimulationNodeDatum {
-  id: string;
-  data: CharacterNode;
-  radius: number;
-  x: number;
-  y: number;
-  fx?: number | null;
-  fy?: number | null;
-}
-
-interface SimLink extends SimulationLinkDatum<SimNode> {
-  id: string;
-  data: RelationshipEdge;
-  sourceId: string;
-  targetId: string;
-}
+import { getHighlights, groupLines } from './graph/relationships';
+import { coversSelection, getSelectionLayout, placeAnnotations } from './graph/annotations';
+import { isStaleRequest, layoutMatchesView, pickFitNodes } from './graph/camera';
+import {
+  AnnotationLayer, ClusterIslands, EdgeCurves, NamePillLayer, PortraitLayer, SelectionRing,
+  computeEdges, type NameLabel,
+} from './graph/GraphLayers';
+import { useGraphCamera } from './graph/useGraphCamera';
+import { useGraphLayout } from './graph/useGraphLayout';
+import { useNodeDrag, type DragState } from './graph/useNodeDrag';
+import type { PosCache, SimNode } from './graph/types';
 
 export interface CameraRequest {
   type: 'fit' | 'focus-node' | 'zoom-in' | 'zoom-out' | 'reset';
@@ -64,441 +39,6 @@ interface GraphCanvasProps {
   onResetLayout: () => void;
 }
 
-interface ClusterBadge {
-  key: string;
-  label: string;
-  sublabel?: string;
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  color: string;
-}
-
-interface ClusterSpec {
-  key: string;
-  label: string;
-  sublabel?: string;
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  color: string;
-}
-
-const CLUSTER_SPECS: Record<string, ClusterSpec> = {
-  ashworths: {
-    key: 'ashworths',
-    label: 'The Ashworths',
-    sublabel: 'Lumina',
-    x: -760,
-    y: -360,
-    rx: 250,
-    ry: 205,
-    color: UNIVERSES['tales-of-lumina'].color,
-  },
-  ruwood: {
-    key: 'ruwood',
-    label: 'Ruwood',
-    sublabel: 'Lumina',
-    x: -110,
-    y: -390,
-    rx: 295,
-    ry: 235,
-    color: UNIVERSES['tales-of-lumina'].color,
-  },
-  mamoor: {
-    key: 'mamoor',
-    label: 'Mamoor',
-    sublabel: 'Lumina',
-    x: 500,
-    y: -380,
-    rx: 220,
-    ry: 185,
-    color: UNIVERSES['tales-of-lumina'].color,
-  },
-  highstreet: {
-    key: 'highstreet',
-    label: 'Highstreet',
-    sublabel: 'Lumina',
-    x: -790,
-    y: 235,
-    rx: 285,
-    ry: 235,
-    color: UNIVERSES['tales-of-lumina'].color,
-  },
-  uni: {
-    key: 'uni',
-    label: 'Uni District',
-    sublabel: 'Lumina',
-    x: -60,
-    y: 285,
-    rx: 410,
-    ry: 325,
-    color: UNIVERSES['tales-of-lumina'].color,
-  },
-  lumina: {
-    key: 'lumina',
-    label: 'Lumina',
-    sublabel: 'Lumina',
-    x: 590,
-    y: 245,
-    rx: 270,
-    ry: 225,
-    color: UNIVERSES['tales-of-lumina'].color,
-  },
-  tidecrest: {
-    key: 'tidecrest',
-    label: 'Tidecrest',
-    sublabel: 'Lumina',
-    x: -680,
-    y: 790,
-    rx: 220,
-    ry: 175,
-    color: UNIVERSES['tales-of-lumina'].color,
-  },
-  birdcage: {
-    key: 'birdcage',
-    label: 'BirdCage',
-    x: 1140,
-    y: -375,
-    rx: 265,
-    ry: 220,
-    color: UNIVERSES.birdcage.color,
-  },
-  comba: {
-    key: 'comba',
-    label: 'Comba Corporation',
-    x: 1160,
-    y: 205,
-    rx: 225,
-    ry: 180,
-    color: UNIVERSES['comba-corporation'].color,
-  },
-  minecraft: {
-    key: 'minecraft',
-    label: 'Minecraft (Windsors)',
-    x: 1160,
-    y: 720,
-    rx: 225,
-    ry: 175,
-    color: UNIVERSES.minecraft.color,
-  },
-  fantasy: {
-    key: 'fantasy',
-    label: 'Fantasy World',
-    x: 560,
-    y: 860,
-    rx: 325,
-    ry: 250,
-    color: UNIVERSES['fantasy-world'].color,
-  },
-  dnd: {
-    key: 'dnd',
-    label: 'Dungeons & Dragons',
-    x: -60,
-    y: 940,
-    rx: 245,
-    ry: 185,
-    color: UNIVERSES.dnd.color,
-  },
-  plushii: {
-    key: 'plushii',
-    label: 'Plushii Pile',
-    x: -1190,
-    y: 790,
-    rx: 220,
-    ry: 175,
-    color: UNIVERSES['plushii-pile'].color,
-  },
-  unsorted: {
-    key: 'unsorted',
-    label: 'Unsorted / Misc',
-    x: -1280,
-    y: 235,
-    rx: 215,
-    ry: 175,
-    color: UNIVERSES.unsorted.color,
-  },
-};
-
-function getClusterKey(char: CharacterNode): string {
-  if (char.universe === 'tales-of-lumina') {
-    if (char.group === 'The Ashworths') return 'ashworths';
-    if (char.group === 'Ruwood') return 'ruwood';
-    if (char.group === 'Mamoor') return 'mamoor';
-    if (char.group === 'Highstreet') return 'highstreet';
-    if (char.group === 'Lumina') return 'lumina';
-    if (char.group === 'Tidecrest') return 'tidecrest';
-    return 'uni';
-  }
-  if (char.universe === 'birdcage') return 'birdcage';
-  if (char.universe === 'comba-corporation') return 'comba';
-  if (char.universe === 'minecraft') return 'minecraft';
-  if (char.universe === 'fantasy-world') return 'fantasy';
-  if (char.universe === 'dnd') return 'dnd';
-  if (char.universe === 'plushii-pile') return 'plushii';
-  return 'unsorted';
-}
-
-function getNodeRadius(char: CharacterNode, degree: number): number {
-  if (char.external) {
-    return Math.round(Math.min(26, 17 + Math.sqrt(degree) * 3));
-  }
-  return Math.round(
-    Math.min(44, (char.isMain ? 25 : 19) + Math.sqrt(degree) * 5.2)
-  );
-}
-
-function getForceTarget(char: CharacterNode): { x: number; y: number } {
-  const spec = CLUSTER_SPECS[getClusterKey(char)];
-  return spec ? { x: spec.x, y: spec.y } : UNIVERSES[char.universe].center;
-}
-
-function angleDiff(a: number, b: number): number {
-  let d = a - b;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return Math.abs(d);
-}
-
-function assignRingSmart(
-  list: CharacterNode[],
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  desiredAngles: Map<string, number>,
-  positions: Map<string, { x: number; y: number }>,
-  startAngle = -Math.PI / 2
-) {
-  if (list.length === 0) return;
-  if (list.length === 1) {
-    positions.set(list[0].id, { x: cx, y: cy });
-    return;
-  }
-  if (list.length === 2) {
-    // Orient pair along their desired vector if present
-    const a0 = desiredAngles.get(list[0].id);
-    const a1 = desiredAngles.get(list[1].id);
-    if (a0 !== undefined || a1 !== undefined) {
-      const base = a0 ?? (a1! + Math.PI);
-      positions.set(list[0].id, {
-        x: cx + Math.cos(base) * rx * 0.56,
-        y: cy + Math.sin(base) * ry * 0.56,
-      });
-      positions.set(list[1].id, {
-        x: cx - Math.cos(base) * rx * 0.56,
-        y: cy - Math.sin(base) * ry * 0.56,
-      });
-    } else {
-      positions.set(list[0].id, { x: cx - rx * 0.56, y: cy });
-      positions.set(list[1].id, { x: cx + rx * 0.56, y: cy });
-    }
-    return;
-  }
-
-  const slotAngles = Array.from(
-    { length: list.length },
-    (_, i) => startAngle + (i / list.length) * Math.PI * 2
-  );
-  const used = new Set<number>();
-
-  // Assign nodes with strong cross-cluster pull first to the slot closest to their target vector
-  const withPull = list.filter((c) => desiredAngles.has(c.id));
-  const withoutPull = list.filter((c) => !desiredAngles.has(c.id));
-
-  withPull.sort((a, b) => a.id.localeCompare(b.id));
-  for (const c of withPull) {
-    const target = desiredAngles.get(c.id)!;
-    let bestIdx = -1;
-    let bestDist = Infinity;
-    for (let i = 0; i < slotAngles.length; i++) {
-      if (used.has(i)) continue;
-      const d = angleDiff(slotAngles[i], target);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    }
-    if (bestIdx >= 0) {
-      used.add(bestIdx);
-      const ang = slotAngles[bestIdx];
-      positions.set(c.id, { x: cx + Math.cos(ang) * rx, y: cy + Math.sin(ang) * ry });
-    }
-  }
-
-  const freeSlots = slotAngles.filter((_, i) => !used.has(i));
-  withoutPull.forEach((c, idx) => {
-    const ang = freeSlots[idx] ?? startAngle;
-    positions.set(c.id, { x: cx + Math.cos(ang) * rx, y: cy + Math.sin(ang) * ry });
-  });
-}
-
-function computeClusteredPositions(
-  chars: CharacterNode[],
-  relationships: RelationshipEdge[],
-  degrees: Map<string, number>
-): { positions: Map<string, { x: number; y: number }>; badges: ClusterBadge[] } {
-  const positions = new Map<string, { x: number; y: number }>();
-  const badges: ClusterBadge[] = [];
-
-  const buckets = new Map<string, CharacterNode[]>();
-  const charCluster = new Map<string, string>();
-  for (const c of chars) {
-    const key = getClusterKey(c);
-    charCluster.set(c.id, key);
-    const list = buckets.get(key) ?? [];
-    list.push(c);
-    buckets.set(key, list);
-  }
-
-  // Compute each character's average direction vector toward neighbors in OTHER clusters
-  const crossVectors = new Map<string, { dx: number; dy: number; count: number }>();
-  for (const r of relationships) {
-    const ckA = charCluster.get(r.source);
-    const ckB = charCluster.get(r.target);
-    if (!ckA || !ckB || ckA === ckB) continue;
-    const sA = CLUSTER_SPECS[ckA];
-    const sB = CLUSTER_SPECS[ckB];
-    if (!sA || !sB) continue;
-    const vx = sB.x - sA.x;
-    const vy = sB.y - sA.y;
-    const len = Math.hypot(vx, vy) || 1;
-    const ux = vx / len;
-    const uy = vy / len;
-
-    const va = crossVectors.get(r.source) ?? { dx: 0, dy: 0, count: 0 };
-    va.dx += ux;
-    va.dy += uy;
-    va.count += 1;
-    crossVectors.set(r.source, va);
-
-    const vb = crossVectors.get(r.target) ?? { dx: 0, dy: 0, count: 0 };
-    vb.dx -= ux;
-    vb.dy -= uy;
-    vb.count += 1;
-    crossVectors.set(r.target, vb);
-  }
-
-  const desiredAngles = new Map<string, number>();
-  for (const [id, v] of crossVectors.entries()) {
-    if (Math.hypot(v.dx, v.dy) > 0.05) {
-      desiredAngles.set(id, Math.atan2(v.dy, v.dx));
-    }
-  }
-
-  for (const [key, list] of buckets.entries()) {
-    const spec = CLUSTER_SPECS[key];
-    if (!spec) continue;
-    badges.push({ ...spec });
-
-    if (list.length > 10) {
-      // Concentric double rings: place cross-cluster connectors on OUTER ring facing their neighbors
-      const sorted = [...list].sort((a, b) => {
-        const crossA = crossVectors.get(a.id)?.count ?? 0;
-        const crossB = crossVectors.get(b.id)?.count ?? 0;
-        if (crossB !== crossA) return crossB - crossA;
-        return (degrees.get(b.id) ?? 0) - (degrees.get(a.id) ?? 0);
-      });
-      const outerCount = Math.max(8, Math.ceil(sorted.length * 0.6));
-      const outer = sorted.slice(0, outerCount);
-      const inner = sorted.slice(outerCount);
-
-      assignRingSmart(
-        outer,
-        spec.x,
-        spec.y,
-        spec.rx * 0.78,
-        spec.ry * 0.76,
-        desiredAngles,
-        positions,
-        -Math.PI / 2
-      );
-      assignRingSmart(
-        inner,
-        spec.x,
-        spec.y,
-        spec.rx * 0.37,
-        spec.ry * 0.36,
-        desiredAngles,
-        positions,
-        -Math.PI / 2 + Math.PI / Math.max(inner.length, 1)
-      );
-    } else {
-      assignRingSmart(
-        list,
-        spec.x,
-        spec.y,
-        spec.rx * 0.66,
-        spec.ry * 0.62,
-        desiredAngles,
-        positions,
-        -Math.PI / 2
-      );
-    }
-  }
-
-  return { positions, badges };
-}
-
-// Only the drawn lines are grouped. The simulation and dossier keep each perspective.
-function groupLines(links: SimLink[]) {
-  const pairs = new Map<string, Map<RelationshipType, SimLink[]>>();
-  for (const link of links) {
-    const key = [link.sourceId, link.targetId].sort().join('__');
-    const types = pairs.get(key) ?? new Map<RelationshipType, SimLink[]>();
-    const perspectives = types.get(link.data.type) ?? [];
-    perspectives.push(link);
-    types.set(link.data.type, perspectives);
-    pairs.set(key, types);
-  }
-  return Array.from(pairs.values()).flatMap(types => {
-    const lines = Array.from(types.values());
-    const start = lines[0][0].sourceId;
-    return lines.map((links, i) => ({
-      links,
-      // Measure the offset from the same end even when the second link is reversed.
-      bend: lines.length === 1 ? 0.09 :
-        (i - (lines.length - 1) / 2) * 0.48 * (links[0].sourceId === start ? 1 : -1),
-    }));
-  });
-}
-
-function lineCurve(s: SimNode, t: SimNode, bend: number) {
-  const dx = t.x - s.x;
-  const dy = t.y - s.y;
-  const length = Math.hypot(dx, dy);
-  const offset = bend * Math.min(1, 320 / (length || 1));
-  const mx = s.x + dx / 2 - dy * offset;
-  const my = s.y + dy / 2 + dx * offset;
-  // Start and end behind the portraits, which are rendered above the lines.
-  return {
-    path: `M ${s.x} ${s.y} Q ${mx} ${my} ${t.x} ${t.y}`,
-    length,
-    pointAt(f: number) {
-      const factor = 2 * f * (1 - f) * offset;
-      return { x: s.x + dx * f - dy * factor, y: s.y + dy * f + dx * factor };
-    },
-  };
-}
-
-// Swap axes on tall screens so the wide cluster map fills a phone instead of shrinking to a strip.
-function clusteredLayout(
-  chars: CharacterNode[],
-  relationships: RelationshipEdge[],
-  degrees: Map<string, number>,
-  portrait: boolean
-) {
-  const out = computeClusteredPositions(chars, relationships, degrees);
-  if (!portrait) return out;
-  for (const p of out.positions.values()) [p.x, p.y] = [p.y, p.x];
-  return {
-    positions: out.positions,
-    badges: out.badges.map((b) => ({ ...b, x: b.y, y: b.x, rx: b.ry, ry: b.rx })),
-  };
-}
-
 const PORTRAIT_QUERY = '(orientation: portrait)';
 
 export const GraphCanvas: React.FC<GraphCanvasProps> = ({
@@ -516,100 +56,19 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const gRef = useRef<SVGGElement | null>(null);
-  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
-  const simRef = useRef<Simulation<SimNode, SimLink> | null>(null);
+  const posCacheRef = useRef<PosCache>(new Map());
+  const dragStateRef = useRef<DragState | null>(null);
 
-  const posCacheRef = useRef<
-    Map<string, { x: number; y: number; fx?: number | null; fy?: number | null }>
-  >(new Map());
-  const prevLayoutRef = useRef<LayoutMode>(layoutMode);
   const [portrait, setPortrait] = useState(() => window.matchMedia(PORTRAIT_QUERY).matches);
-  const prevPortraitRef = useRef(portrait);
   useEffect(() => {
     const mq = window.matchMedia(PORTRAIT_QUERY);
     const onChange = () => setPortrait(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
-  const hasAutoFitRef = useRef(false);
 
-  const [renderNodes, setRenderNodes] = useState<SimNode[]>([]);
-  const [renderLinks, setRenderLinks] = useState<SimLink[]>([]);
-  const [clusterBadges, setClusterBadges] = useState<ClusterBadge[]>([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
-  const [brokenAvatars, setBrokenAvatars] = useState<Set<string>>(() => new Set());
-  const [transformStr, setTransformStr] = useState('translate(0,0) scale(1)');
-  const [zoomK, setZoomK] = useState(1);
-  const [isDragging, setIsDragging] = useState(false);
-
-  const dragStateRef = useRef<{
-    nodeId: string;
-    startClientX: number;
-    startClientY: number;
-    moved: boolean;
-    offsetX: number;
-    offsetY: number;
-  } | null>(null);
-  const lastTransformRef = useRef(zoomIdentity);
-  const animFrameRef = useRef<number | null>(null);
-
-  const cancelCameraAnimation = useCallback(() => {
-    if (animFrameRef.current !== null) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = null;
-    }
-  }, []);
-
-  const applyTransform = useCallback(
-    (target: ReturnType<typeof zoomIdentity.translate>, duration = 0) => {
-      if (!svgRef.current || !zoomRef.current) return;
-      cancelCameraAnimation();
-      const svgSel = select(svgRef.current);
-      const z = zoomRef.current;
-      if (duration <= 0) {
-        svgSel.call(z.transform, target);
-        return;
-      }
-      const from = lastTransformRef.current;
-      const startTime = performance.now();
-      const step = (now: number) => {
-        const raw = Math.min(1, (now - startTime) / duration);
-        const eased = 1 - Math.pow(1 - raw, 3);
-        const x = from.x + (target.x - from.x) * eased;
-        const y = from.y + (target.y - from.y) * eased;
-        const k = from.k + (target.k - from.k) * eased;
-        svgSel.call(z.transform, zoomIdentity.translate(x, y).scale(k));
-        if (raw < 1) {
-          animFrameRef.current = requestAnimationFrame(step);
-        } else {
-          animFrameRef.current = null;
-        }
-      };
-      animFrameRef.current = requestAnimationFrame(step);
-    },
-    [cancelCameraAnimation]
-  );
-
-  const applyZoomFactor = useCallback(
-    (factor: number, duration = 220) => {
-      if (!containerRef.current) return;
-      const { width, height } = containerRef.current.getBoundingClientRect();
-      const from = lastTransformRef.current;
-      const nextK = Math.min(3.2, Math.max(0.06, from.k * factor));
-      const cx = width / 2;
-      const cy = height / 2;
-      const worldX = (cx - from.x) / from.k;
-      const worldY = (cy - from.y) / from.k;
-      const nextX = cx - worldX * nextK;
-      const nextY = cy - worldY * nextK;
-      applyTransform(zoomIdentity.translate(nextX, nextY).scale(nextK), duration);
-    },
-    [applyTransform]
-  );
-
-  useEffect(() => cancelCameraAnimation, [cancelCameraAnimation]);
 
   const degreeMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -620,423 +79,73 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     }
     return map;
   }, [characters, relationships]);
+  const viewIds = useMemo(() => new Set(characters.map((c) => c.id)), [characters]);
 
-  const lines = useMemo(() => groupLines(renderLinks), [renderLinks]);
+  const camera = useGraphCamera({ containerRef, svgRef, posCacheRef, dragStateRef });
+  const { zoomK, epochRef, scheduleFit, fitNodes } = camera;
+  const layout = useGraphLayout({
+    characters, relationships, layoutMode, portrait, degreeMap, focusCharacterId,
+    posCacheRef, scheduleFit,
+  });
+  const { renderNodes, renderLinks, clusterBadges } = layout;
 
+  // Fit/centre requests wait for the layout of the requested view, then yield to
+  // anything newer (another request, a selection, or a manual pan/zoom).
+  const pendingRef = useRef<{ request: CameraRequest; epoch: number } | null>(null);
   useEffect(() => {
-    if (!svgRef.current) return;
-    const svgSel = select(svgRef.current);
-    const z = zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.06, 3.2])
-      .filter((event) => {
-        if (dragStateRef.current) return false;
-        if (
-          event.type === 'mousedown' &&
-          (event.target as Element)?.closest?.('[data-node="true"]')
-        ) {
-          return false;
-        }
-        if (event.type === 'wheel') return true;
-        return !event.ctrlKey && !event.button;
-      })
-      .on('zoom', (event) => {
-        lastTransformRef.current = event.transform;
-        setTransformStr(event.transform.toString());
-        setZoomK(event.transform.k);
-      });
-
-    svgSel.call(z);
-    svgSel.on('dblclick.zoom', null);
-    zoomRef.current = z;
-
-    return () => {
-      svgSel.on('.zoom', null);
-    };
-  }, []);
-
-  const fitNodesToView = useCallback(
-    (nodes: SimNode[], duration = 450) => {
-      if (!svgRef.current || !containerRef.current || !zoomRef.current || nodes.length === 0) {
-        return;
-      }
-      const { width, height } = containerRef.current.getBoundingClientRect();
-      if (width === 0 || height === 0) return;
-
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-
-      for (const n of nodes) {
-        const pad = n.radius + 54;
-        minX = Math.min(minX, n.x - pad);
-        maxX = Math.max(maxX, n.x + pad);
-        minY = Math.min(minY, n.y - pad);
-        maxY = Math.max(maxY, n.y + pad);
-      }
-
-      const graphW = Math.max(maxX - minX, 160);
-      const graphH = Math.max(maxY - minY, 160);
-      const narrow = width < 640;
-      const topMargin = narrow ? 112 : 124;
-      const bottomMargin = narrow ? 64 : 88;
-      const sideMargin = narrow ? 16 : 48;
-      const availW = Math.max(width - sideMargin * 2, 160);
-      const availH = Math.max(height - topMargin - bottomMargin, 160);
-
-      const scale = Math.min(1.2, Math.max(0.06, Math.min(availW / graphW, availH / graphH)));
-      const centerX = (minX + maxX) / 2;
-      const centerY = (minY + maxY) / 2;
-      const tx = width / 2 - centerX * scale;
-      const ty = topMargin + availH / 2 - centerY * scale;
-
-      applyTransform(zoomIdentity.translate(tx, ty).scale(scale), duration);
-    },
-    [applyTransform]
-  );
-
-  const focusSingleNode = useCallback(
-    (nodeId: string) => {
-      if (!svgRef.current || !containerRef.current || !zoomRef.current) return;
-      const pos = posCacheRef.current.get(nodeId);
-      if (!pos) return;
-      const { width, height } = containerRef.current.getBoundingClientRect();
-      const scale = Math.max(lastTransformRef.current.k, 0.92);
-      const mobile = width < 640;
-      const tx = (mobile ? width : width - 380) / 2 - pos.x * scale;
-      const ty = (mobile ? (height * 0.33 + 62) / 2 : height / 2 + 12) - pos.y * scale;
-      applyTransform(zoomIdentity.translate(tx, ty).scale(scale), 480);
-    },
-    [applyTransform]
-  );
-
-  useEffect(() => {
-    if (simRef.current) {
-      simRef.current.stop();
-      simRef.current = null;
-    }
-
-    const layoutSwitched =
-      prevLayoutRef.current !== layoutMode || prevPortraitRef.current !== portrait;
-    prevLayoutRef.current = layoutMode;
-    prevPortraitRef.current = portrait;
-
-    if (layoutMode === 'clustered') {
-      const { positions, badges } = clusteredLayout(
-        characters,
-        relationships,
-        degreeMap,
-        portrait
-      );
-      setClusterBadges(badges);
-
-      const nextNodes: SimNode[] = characters.map((char, idx) => {
-        const radius = getNodeRadius(char, degreeMap.get(char.id) ?? 0);
-        const existing = posCacheRef.current.get(char.id);
-        const target = positions.get(char.id) ?? {
-          x: (idx % 6) * 110 - 250,
-          y: Math.floor(idx / 6) * 110,
-        };
-        const x = !layoutSwitched && existing?.fx != null ? existing.fx : target.x;
-        const y = !layoutSwitched && existing?.fy != null ? existing.fy : target.y;
-        const fx = !layoutSwitched ? existing?.fx ?? null : null;
-        const fy = !layoutSwitched ? existing?.fy ?? null : null;
-        posCacheRef.current.set(char.id, { x, y, fx, fy });
-        return { id: char.id, data: char, radius, x, y, fx, fy };
-      });
-
-      const nodeById = new Map(nextNodes.map((n) => [n.id, n]));
-      const nextLinks: SimLink[] = relationships
-        .filter((r) => nodeById.has(r.source) && nodeById.has(r.target))
-        .map((r) => ({
-          id: r.id,
-          data: r,
-          sourceId: r.source,
-          targetId: r.target,
-          source: nodeById.get(r.source)!,
-          target: nodeById.get(r.target)!,
-        }));
-
-      setRenderNodes(nextNodes);
-      setRenderLinks(nextLinks);
-      if (layoutSwitched || !hasAutoFitRef.current) {
-        hasAutoFitRef.current = true;
-        requestAnimationFrame(() => fitNodesToView(nextNodes, 420));
-      }
-      return;
-    }
-
-    // Force layout with generous spacing & hub-scaled repulsion
-    setClusterBadges([]);
-    const { positions: seedPositions } = computeClusteredPositions(
-      characters,
-      relationships,
-      degreeMap
-    );
-
-    const simNodes: SimNode[] = characters.map((char, idx) => {
-      const radius = getNodeRadius(char, degreeMap.get(char.id) ?? 0);
-      const cached = posCacheRef.current.get(char.id);
-      const seed = seedPositions.get(char.id) ?? {
-        x: Math.cos(idx * 0.9) * 260,
-        y: Math.sin(idx * 0.9) * 260,
-      };
-      const x = !layoutSwitched && cached ? cached.x : seed.x;
-      const y = !layoutSwitched && cached ? cached.y : seed.y;
-      const fx = !layoutSwitched && cached ? cached.fx ?? null : null;
-      const fy = !layoutSwitched && cached ? cached.fy ?? null : null;
-      return { id: char.id, data: char, radius, x, y, fx, fy };
-    });
-
-    const nodeById = new Map(simNodes.map((n) => [n.id, n]));
-    const simLinks: SimLink[] = relationships
-      .filter((r) => nodeById.has(r.source) && nodeById.has(r.target))
-      .map((r) => ({
-        id: r.id,
-        data: r,
-        sourceId: r.source,
-        targetId: r.target,
-        source: r.source,
-        target: r.target,
-      }));
-
-    const simulation = forceSimulation<SimNode>(simNodes)
-      .force(
-        'link',
-        forceLink<SimNode, SimLink>(simLinks)
-          .id((d) => d.id)
-          .distance((l) => {
-            if (l.data.type === 'romantic' || l.data.type === 'family') return 165;
-            if (l.data.type === 'found_family' || l.data.type === 'friendship') return 182;
-            if (l.data.type === 'shared_group') return 220;
-            return 195;
-          })
-          .strength((l) => (l.data.type === 'shared_group' ? 0.22 : 0.42))
-      )
-      .force(
-        'charge',
-        forceManyBody<SimNode>().strength((d) => -(680 + d.radius * 11))
-      )
-      .force(
-        'collide',
-        forceCollide<SimNode>()
-          .radius((d) => d.radius + 48)
-          .iterations(4)
-      )
-      .force(
-        'x',
-        forceX<SimNode>((d) => getForceTarget(d.data).x).strength(0.085)
-      )
-      .force(
-        'y',
-        forceY<SimNode>((d) => getForceTarget(d.data).y).strength(0.085)
-      )
-      .alpha(layoutSwitched || !hasAutoFitRef.current ? 0.95 : 0.35)
-      .alphaDecay(0.032);
-
-    if (layoutSwitched || !hasAutoFitRef.current) {
-      for (let i = 0; i < 190; i++) {
-        simulation.tick();
-      }
-      for (const n of simNodes) {
-        posCacheRef.current.set(n.id, { x: n.x, y: n.y, fx: n.fx, fy: n.fy });
-      }
-      setRenderNodes([...simNodes]);
-      setRenderLinks([...simLinks]);
-      hasAutoFitRef.current = true;
-      requestAnimationFrame(() => fitNodesToView(simNodes, layoutSwitched ? 420 : 0));
-    }
-
-    simulation.on('tick', () => {
-      for (const n of simNodes) {
-        posCacheRef.current.set(n.id, { x: n.x, y: n.y, fx: n.fx, fy: n.fy });
-      }
-      setRenderNodes([...simNodes]);
-      setRenderLinks([...simLinks]);
-    });
-
-    simRef.current = simulation;
-
-    return () => {
-      simulation.stop();
-    };
-  }, [characters, relationships, layoutMode, degreeMap, fitNodesToView, portrait]);
-
-  useEffect(() => {
-    if (!cameraRequest || !svgRef.current || !zoomRef.current) return;
-    if (cameraRequest.type === 'fit') {
-      fitNodesToView(renderNodes, 420);
-    } else if (cameraRequest.type === 'zoom-in') {
-      applyZoomFactor(1.3, 240);
-    } else if (cameraRequest.type === 'zoom-out') {
-      applyZoomFactor(1 / 1.3, 240);
-    } else if (cameraRequest.type === 'focus-node' && cameraRequest.nodeId) {
-      focusSingleNode(cameraRequest.nodeId);
-    } else if (cameraRequest.type === 'reset') {
-      posCacheRef.current.clear();
-      hasAutoFitRef.current = false;
-      const { positions } = clusteredLayout(
-        characters,
-        relationships,
-        degreeMap,
-        layoutMode === 'clustered' && portrait
-      );
-      if (layoutMode === 'clustered') {
-        const nextNodes = renderNodes.map((n) => {
-          const p = positions.get(n.id) ?? { x: n.x, y: n.y };
-          posCacheRef.current.set(n.id, { x: p.x, y: p.y, fx: null, fy: null });
-          return { ...n, x: p.x, y: p.y, fx: null, fy: null };
-        });
-        setRenderNodes(nextNodes);
-        requestAnimationFrame(() => fitNodesToView(nextNodes, 420));
-      } else if (simRef.current) {
-        for (const n of simRef.current.nodes()) {
-          const p = positions.get(n.id) ?? { x: 0, y: 0 };
-          n.fx = null;
-          n.fy = null;
-          n.x = p.x;
-          n.y = p.y;
-          posCacheRef.current.set(n.id, { x: p.x, y: p.y, fx: null, fy: null });
-        }
-        simRef.current.alpha(1).restart();
-        setTimeout(() => fitNodesToView(simRef.current?.nodes() ?? [], 450), 260);
-      }
-      hasAutoFitRef.current = true;
-    }
+    if (!cameraRequest) return;
+    const epoch = camera.bumpEpoch();
+    if (cameraRequest.type === 'zoom-in') camera.zoomBy(1.3, 240);
+    else if (cameraRequest.type === 'zoom-out') camera.zoomBy(1 / 1.3, 240);
+    else if (cameraRequest.type === 'reset') {
+      const nodes = layout.resetLayout();
+      if (nodes) scheduleFit(nodes, viewIds, 420);
+      // Force reset is a visible settle with no ready signal; the epoch guards the delay.
+      else setTimeout(() => {
+        if (!isStaleRequest(epoch, epochRef.current)) fitNodes(layout.simRef.current?.nodes() ?? [], 450);
+      }, 260);
+    } else pendingRef.current = { request: cameraRequest, epoch };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraRequest]);
 
-  const prevFocusRef = useRef<string | null>(null);
   useEffect(() => {
-    if (prevFocusRef.current !== focusCharacterId) {
-      prevFocusRef.current = focusCharacterId;
-      setTimeout(() => {
-        if (renderNodes.length > 0) fitNodesToView(renderNodes, 420);
-      }, 120);
+    const pending = pendingRef.current;
+    if (!pending) return;
+    const { request } = pending;
+    const dead = isStaleRequest(pending.epoch, epochRef.current) ||
+      (request.type === 'focus-node' && !(request.nodeId && viewIds.has(request.nodeId)));
+    if (dead) {
+      pendingRef.current = null;
+    } else if (layoutMatchesView(renderNodes, viewIds)) {
+      pendingRef.current = null;
+      // Next frame: same-id nodes may still hold the previous layout's positions (layout switch).
+      if (request.type === 'fit') requestAnimationFrame(() => {
+        if (!isStaleRequest(pending.epoch, epochRef.current)) fitNodes(pickFitNodes(layout.latestNodesRef.current, viewIds), 420);
+      });
+      else if (request.nodeId) camera.centreOnNode(request.nodeId);
     }
-  }, [focusCharacterId, renderNodes, fitNodesToView]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraRequest, renderNodes, viewIds]);
 
-  const handleNodePointerDown = useCallback(
-    (e: React.PointerEvent<SVGGElement>, node: SimNode) => {
-      e.stopPropagation();
-      if (!svgRef.current || e.button !== 0) return;
-      const svgRect = svgRef.current.getBoundingClientRect();
-      const t = lastTransformRef.current;
-      const pointerGraphX = (e.clientX - svgRect.left - t.x) / t.k;
-      const pointerGraphY = (e.clientY - svgRect.top - t.y) / t.k;
-      dragStateRef.current = {
-        nodeId: node.id,
-        startClientX: e.clientX,
-        startClientY: e.clientY,
-        moved: false,
-        offsetX: node.x - pointerGraphX,
-        offsetY: node.y - pointerGraphY,
-      };
-      (e.currentTarget as Element).setPointerCapture(e.pointerId);
-      setIsDragging(true);
-    },
-    []
-  );
-
-  const handleSvgPointerMove = useCallback(
-    (e: React.PointerEvent<SVGSVGElement>) => {
-      const drag = dragStateRef.current;
-      if (!drag || !svgRef.current) return;
-      const dist = Math.hypot(
-        e.clientX - drag.startClientX,
-        e.clientY - drag.startClientY
-      );
-      if (dist > 4) drag.moved = true;
-      if (!drag.moved) return;
-
-      const svgRect = svgRef.current.getBoundingClientRect();
-      const t = lastTransformRef.current;
-      const gx = (e.clientX - svgRect.left - t.x) / t.k + drag.offsetX;
-      const gy = (e.clientY - svgRect.top - t.y) / t.k + drag.offsetY;
-
-      posCacheRef.current.set(drag.nodeId, { x: gx, y: gy, fx: gx, fy: gy });
-
-      if (layoutMode === 'force' && simRef.current) {
-        const simNode = simRef.current.nodes().find((n) => n.id === drag.nodeId);
-        if (simNode) {
-          simNode.fx = gx;
-          simNode.fy = gy;
-          simNode.x = gx;
-          simNode.y = gy;
-          simRef.current.alphaTarget(0.18).restart();
-        }
-      } else {
-        setRenderNodes((prev) =>
-          prev.map((n) =>
-            n.id === drag.nodeId ? { ...n, x: gx, y: gy, fx: gx, fy: gy } : n
-          )
-        );
-      }
-    },
-    [layoutMode]
-  );
-
-  // Preserve the current view unless the opening dossier would cover the selection.
   const selectPortrait = useCallback((id: string) => {
+    camera.bumpEpoch();
     onSelectCharacter(id);
-    const pos = posCacheRef.current.get(id);
-    const canvas = containerRef.current;
-    if (!pos || !canvas) return;
-    const { width, height } = canvas.getBoundingClientRect();
-    const t = lastTransformRef.current;
-    const x = t.x + pos.x * t.k;
-    const y = t.y + pos.y * t.k;
-    const mobile = width < 640;
-    if (x < 85 || x > width - (mobile ? 85 : 465) ||
-        y < 132 || y > (mobile ? height * 0.33 - 70 : height - 116)) {
-      focusSingleNode(id);
-    }
-  }, [onSelectCharacter, focusSingleNode]);
+    camera.revealNode(id);
+  }, [onSelectCharacter, camera.bumpEpoch, camera.revealNode]);
 
-  const handleSvgPointerUp = useCallback(() => {
-    const drag = dragStateRef.current;
-    if (!drag) return;
-    if (layoutMode === 'force' && simRef.current) {
-      simRef.current.alphaTarget(0);
-    }
-    if (!drag.moved) {
-      selectPortrait(drag.nodeId);
-    }
-    dragStateRef.current = null;
-    setIsDragging(false);
-  }, [layoutMode, selectPortrait]);
+  const { isDragging, onNodePointerDown, onPointerMove, onPointerUp } = useNodeDrag({
+    svgRef, dragStateRef, lastTransformRef: camera.lastTransformRef,
+    moveNode: layout.moveNode, endDrag: layout.endDrag, onClickNode: selectPortrait,
+  });
 
+  const lines = useMemo(() => groupLines(renderLinks), [renderLinks]);
   const activeNodeId = hoveredNodeId ?? selectedCharacterId;
   const activeEdgeId = hoveredEdgeId ?? selectedEdgeId;
 
-  const { highlightedNodes, highlightedEdges } = useMemo(() => {
-    const hNodes = new Set<string>();
-    const hEdges = new Set<string>();
-
-    if (activeEdgeId) {
-      const edge = renderLinks.find((l) => l.id === activeEdgeId);
-      if (edge) {
-        hEdges.add(edge.id);
-        hNodes.add(edge.sourceId);
-        hNodes.add(edge.targetId);
-        for (const other of renderLinks) {
-          if (other.sourceId === edge.targetId && other.targetId === edge.sourceId) {
-            hEdges.add(other.id);
-          }
-        }
-      }
-    } else if (activeNodeId) {
-      hNodes.add(activeNodeId);
-      for (const l of renderLinks) {
-        if (l.sourceId === activeNodeId || l.targetId === activeNodeId) {
-          hEdges.add(l.id);
-          hNodes.add(l.sourceId);
-          hNodes.add(l.targetId);
-        }
-      }
-    }
-    return { highlightedNodes: hNodes, highlightedEdges: hEdges };
-  }, [activeNodeId, activeEdgeId, renderLinks]);
+  const { highlightedNodes, highlightedEdges } = useMemo(
+    () => getHighlights(renderLinks, activeNodeId, activeEdgeId),
+    [activeNodeId, activeEdgeId, renderLinks]
+  );
 
   const hasSpotlight = Boolean(activeNodeId || activeEdgeId);
   const nodeLookup = useMemo(() => {
@@ -1045,61 +154,20 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     return map;
   }, [renderNodes]);
 
-  const computedEdges = lines.flatMap(({ links, bend }) => {
-    const link = links.find(l => l.id === selectedEdgeId) ??
-      links.find(l => l.sourceId === selectedCharacterId) ?? links[0];
-    // Keep the curve fixed when a click changes which perspective opens first.
-    const s = nodeLookup.get(links[0].sourceId);
-    const t = nodeLookup.get(links[0].targetId);
-    if (!s || !t) return [];
-    const isHighlighted = links.some(l => highlightedEdges.has(l.id));
-    const isSelected = link.id === selectedEdgeId;
-    const isHovered = links.some(l => l.id === hoveredEdgeId);
-    const sameCluster = layoutMode !== 'clustered' || getClusterKey(s.data) === getClusterKey(t.data);
-    const opacity = isHighlighted ? 1 : hasSpotlight
-      ? (sameCluster ? 0.34 : 0.14)
-      : (sameCluster ? 0.8 : 0.23);
-    const type = link.data.type;
-    const { color, icon: Icon } = LINE_STYLE[type];
-    const description = links.map(l => l.data.label).join(' / ');
-    const title = `${RELATIONSHIP_TYPES[type].label}: ${s.data.name} & ${t.data.name} — ${description}`;
-    return [{
-      link, perspectives: links, color, Icon, title, isSelected, isHovered, isHighlighted, opacity,
-      connected: link.sourceId === selectedCharacterId || link.targetId === selectedCharacterId,
-      geom: lineCurve(s, t, bend),
-    }];
+  const computedEdges = computeEdges({
+    lines, nodeLookup, highlightedEdges, selectedEdgeId, selectedCharacterId,
+    hoveredEdgeId, hasSpotlight, layoutMode,
   });
 
   const selectedNode = selectedCharacterId ? nodeLookup.get(selectedCharacterId) : null;
-  const selectedRadius = selectedNode ? selectedNode.radius * zoomK : 0;
-  const ringRadius = selectedRadius + (zoomK < 0.65 ? 7 : 11);
-  const nameOffset = ringRadius + (zoomK < 0.65 ? 14 : 18);
-  // Leave room on the busier side of the portrait for relationship symbols.
-  const crowdedBelow = selectedNode && computedEdges.some(({ geom, connected }) => {
-    if (!connected && !showLabels) return false;
-    const { x, y } = geom.pointAt(0.5);
-    return Math.abs((x - selectedNode.x) * zoomK) < 130 &&
-      Math.abs((y - selectedNode.y) * zoomK - nameOffset) < 22;
-  });
-  const selectedNameY = crowdedBelow ? -nameOffset : nameOffset;
-  // Labels are drawn above the portraits. Reserve the selected portrait and name
-  // in screen pixels, even while the map is zoomed out.
-  function coversSelection(x: number, y: number, halfWidth: number, halfHeight: number) {
-    if (!selectedNode) return false;
-    const dx = Math.abs(x - selectedNode.x) * zoomK - halfWidth;
-    const dy = (y - selectedNode.y) * zoomK;
-    const onRing = dx < ringRadius + 3 && Math.abs(dy) < ringRadius + halfHeight + 3;
-    const nameWidth = selectedNode.data.name.length * (zoomK < 0.65 ? 3.6 : 4.8);
-    return onRing || (dx < nameWidth && Math.abs(dy - selectedNameY) < 11 + halfHeight);
-  }
-
+  const sel = getSelectionLayout(selectedNode, zoomK, computedEdges, showLabels);
+  const badgeRadius = Math.min(13, Math.max(8, zoomK * 17));
   const labelScale = Math.min(Math.max(1, 0.9 / zoomK), 6);
   const badgeScale = Math.min(Math.max(1, 0.75 / zoomK), 2.6);
 
-  // Reserve the same name boxes used by the portrait layer. Try the centre of
-  // each curve first, then slide along it until the icon clears nearby artwork.
+  // Reserve the same name boxes used by the portrait layer.
   const nameScale = zoomK >= 0.8 ? 1 : labelScale;
-  const namePills = renderNodes.flatMap(node => {
+  const namePills = renderNodes.flatMap((node): NameLabel[] => {
     const char = node.data;
     const isHovered = hoveredNodeId === node.id;
     const isHighlighted = highlightedNodes.has(node.id);
@@ -1109,50 +177,21 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
     const displayName = char.shortName ?? char.name;
     const pillW = Math.max(displayName.length * 6.5 + 20, 58);
     const labelY = node.y + node.radius + 16 * nameScale;
-    if (coversSelection(node.x, labelY, pillW * nameScale / 2, 10 * nameScale)) return [];
+    if (coversSelection(sel, node.x, labelY, pillW * nameScale / 2, 10 * nameScale)) return [];
     return [{ node, char, isHovered, isHighlighted, displayName, pillW, labelY }];
   });
 
-  const badgeRadius = Math.min(13, Math.max(8, zoomK * 17));
-  const occupied: { x: number; y: number }[] = [];
-  const annotations = computedEdges.flatMap(edge => {
-    const { geom, isHighlighted, connected } = edge;
-    // The explicit text-label mode still exposes each directional record.
-    if (showLabels) {
-      return edge.perspectives.map((link, i, list) => {
-        const fraction = (i + 1) / (list.length + 1);
-        return { ...edge, link, ...geom.pointAt(fraction) };
-      });
-    }
-    if (!isHighlighted && !connected && (selectedNode || zoomK < 0.95)) return [];
-    if (geom.length * zoomK < 48) return [];
-
-    const gap = badgeRadius + 2;
-    for (const fraction of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74]) {
-      const { x, y } = geom.pointAt(fraction);
-      if (coversSelection(x, y, gap, gap)) continue;
-      if (renderNodes.some(n => (Math.hypot(x - n.x, y - n.y) - n.radius) * zoomK < gap)) continue;
-      if (namePills.some(p =>
-        Math.abs(x - p.node.x) * zoomK < gap + p.pillW * nameScale * zoomK / 2 &&
-        Math.abs(y - p.labelY) * zoomK < gap + 10 * nameScale * zoomK
-      )) continue;
-      if (clusterBadges.some(b => {
-        const headingY = b.y - b.ry - 8 - (b.sublabel ? 11 : 5) * badgeScale;
-        return Math.abs(x - b.x) * zoomK < gap + b.label.length * 6 * badgeScale * zoomK &&
-          Math.abs(y - headingY) * zoomK < gap + (b.sublabel ? 15 : 9) * badgeScale * zoomK;
-      })) continue;
-      if (occupied.some(p => Math.hypot(x - p.x, y - p.y) * zoomK < 2 * gap)) continue;
-      occupied.push({ x, y });
-      return [{ ...edge, x, y }];
-    }
-    return [];
+  const annotations = placeAnnotations({
+    edges: computedEdges, sel, zoomK, showLabels, nodes: renderNodes,
+    namePills, nameScale, clusterBadges, badgeScale,
   });
   const annotationScale = showLabels ? Math.min(Math.max(1, 0.65 / zoomK), 5) : 1 / zoomK;
 
   const triggerLocalZoom = (mode: 'fit' | 'in' | 'out') => {
-    if (mode === 'fit') fitNodesToView(renderNodes, 400);
-    if (mode === 'in') applyZoomFactor(1.3, 220);
-    if (mode === 'out') applyZoomFactor(1 / 1.3, 220);
+    camera.bumpEpoch();
+    if (mode === 'fit') fitNodes(pickFitNodes(renderNodes, viewIds), 400);
+    if (mode === 'in') camera.zoomBy(1.3, 220);
+    if (mode === 'out') camera.zoomBy(1 / 1.3, 220);
   };
 
   return (
@@ -1163,11 +202,11 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
       <svg
         ref={svgRef}
         className={`h-full w-full touch-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-        onWheel={cancelCameraAnimation}
-        onPointerDown={cancelCameraAnimation}
-        onPointerMove={handleSvgPointerMove}
-        onPointerUp={handleSvgPointerUp}
-        onPointerCancel={handleSvgPointerUp}
+        onWheel={camera.cancelAnimation}
+        onPointerDown={camera.cancelAnimation}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
         onClick={(e) => {
           if (
             e.target === svgRef.current ||
@@ -1197,324 +236,32 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
           ))}
         </defs>
 
-        <g ref={gRef} transform={transformStr}>
-          {/* Cluster islands in Clustered mode */}
-          {layoutMode === 'clustered' && (
-            <g className="pointer-events-none">
-              {clusterBadges.map((b) => (
-                <g key={b.key} transform={`translate(${b.x}, ${b.y})`}>
-                  <ellipse
-                    rx={b.rx}
-                    ry={b.ry}
-                    fill={b.color}
-                    fillOpacity="0.035"
-                    stroke={b.color}
-                    strokeOpacity="0.22"
-                    strokeWidth="1.4"
-                    strokeDasharray="7 7"
-                  />
-                  <g transform={`translate(0, ${-b.ry - 8}) scale(${badgeScale})`}>
-                  <text
-                    y={b.sublabel ? -14 : 0}
-                    textAnchor="middle"
-                    fill={b.color}
-                    fillOpacity="0.92"
-                    style={{
-                      fontFamily: 'var(--font-display)',
-                      fontSize: '13.5px',
-                      letterSpacing: '0.16em',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {b.label.toUpperCase()}
-                  </text>
-                  {b.sublabel && (
-                    <text
-                      y={0}
-                      textAnchor="middle"
-                      fill="#94a3b8"
-                      fillOpacity="0.65"
-                      style={{
-                        fontSize: '10px',
-                        letterSpacing: '0.12em',
-                      }}
-                    >
-                      {b.sublabel.toUpperCase()}
-                    </text>
-                  )}
-                  </g>
-                </g>
-              ))}
-            </g>
-          )}
-
-          {/* Layer 1: one soft curve per pair and relationship type. */}
-          <g>
-            {computedEdges.map(({ link, color, title, geom, isHighlighted, isSelected, isHovered, opacity }) => (
-              <g key={link.id} style={{ opacity, transition: 'opacity 180ms ease' }}>
-                <path
-                  d={geom.path}
-                  fill="none"
-                  stroke={color}
-                  vectorEffect="non-scaling-stroke"
-                  strokeWidth={isSelected || isHovered ? 2.4 : isHighlighted ? 1.9 : Math.min(1.55, zoomK * 1.8 + 0.3)}
-                  strokeDasharray={RELATIONSHIP_TYPES[link.data.type].strokeDasharray ? '5 5' : undefined}
-                  strokeLinecap="round"
-                  className="pointer-events-none"
-                />
-                <path
-                  d={geom.path}
-                  fill="none"
-                  stroke="transparent"
-                  strokeWidth={Math.min(16, 24 * zoomK)}
-                  vectorEffect="non-scaling-stroke"
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoveredEdgeId(link.id)}
-                  onMouseLeave={() => setHoveredEdgeId(null)}
-                  onClick={() => onSelectEdge(link.id)}
-                >
-                  <title>{title}</title>
-                </path>
-              </g>
-            ))}
-          </g>
-
-          {/* Layer 2: Character Nodes */}
-          <g>
-            {renderNodes.map((node) => {
-              const char = node.data;
-              const uMeta = UNIVERSES[char.universe];
-              const isSelected = selectedCharacterId === node.id;
-              const isHovered = hoveredNodeId === node.id;
-              const isFocused = focusCharacterId === node.id;
-              const isHighlighted = highlightedNodes.has(node.id);
-              const opacity = hasSpotlight && !isSelected && !isHighlighted ? 0.14 : 1;
-              const initials = getInitials(char.name);
-              const hasAvatar = Boolean(char.avatar && !brokenAvatars.has(node.id));
-
-              return (
-                <g
-                  key={node.id}
-                  data-node="true"
-                  transform={`translate(${node.x.toFixed(1)}, ${node.y.toFixed(1)})`}
-                  style={{ opacity, transition: 'opacity 180ms ease' }}
-                  className="cursor-pointer outline-none"
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`${char.name}, ${uMeta.label}`}
-                  onPointerDown={(e) => handleNodePointerDown(e, node)}
-                  onMouseEnter={() => setHoveredNodeId(node.id)}
-                  onMouseLeave={() => setHoveredNodeId(null)}
-                  onFocus={() => setHoveredNodeId(node.id)}
-                  onBlur={() => setHoveredNodeId(null)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      selectPortrait(node.id);
-                    }
-                  }}
-                >
-                  {(isSelected || isHovered || isFocused || char.isMain) && (
-                    <circle
-                      r={node.radius + (isSelected || isHovered || isFocused ? 22 : 13)}
-                      fill={`url(#glow-${char.universe})`}
-                      className="pointer-events-none"
-                    />
-                  )}
-
-                  {char.external && (
-                    <circle
-                      r={node.radius + 4.5}
-                      fill="none"
-                      stroke={uMeta.color}
-                      strokeOpacity="0.62"
-                      strokeWidth="1.25"
-                      strokeDasharray="3.5 3.5"
-                      className="pointer-events-none"
-                    />
-                  )}
-
-                  <circle
-                    r={node.radius}
-                    fill="#111626"
-                    stroke={isSelected ? '#f2cd91' : isFocused ? '#ffffff' : uMeta.color}
-                    strokeWidth={
-                      isSelected || isFocused ? 3.2 : isHovered || char.isMain ? 2.6 : 1.85
-                    }
-                    strokeOpacity={isSelected || isHovered || char.isMain ? 1 : 0.88}
-                  />
-
-                  <circle
-                    r={node.radius - 2.5}
-                    fill={uMeta.color}
-                    fillOpacity={char.external ? 0.16 : 0.24}
-                  />
-                  {!hasAvatar && (
-                    <text
-                      y={node.radius > 32 ? 6 : node.radius > 24 ? 5 : 4}
-                      textAnchor="middle"
-                      fill="#f8fafc"
-                      style={{
-                        fontFamily: 'var(--font-display)',
-                        fontSize:
-                          node.radius > 32 ? '16px' : node.radius > 24 ? '13px' : '10px',
-                        fontWeight: 700,
-                        letterSpacing: '0.06em',
-                      }}
-                    >
-                      {initials}
-                    </text>
-                  )}
-
-                  {hasAvatar && (
-                    <image
-                      href={char.avatar}
-                      x={-(node.radius - 2.5)}
-                      y={-(node.radius - 2.5)}
-                      width={(node.radius - 2.5) * 2}
-                      height={(node.radius - 2.5) * 2}
-                      preserveAspectRatio="xMidYMid slice"
-                      clipPath={`url(#clip-${node.id})`}
-                      onError={() => {
-                        setBrokenAvatars((prev) => {
-                          if (prev.has(node.id)) return prev;
-                          const next = new Set(prev);
-                          next.add(node.id);
-                          return next;
-                        });
-                      }}
-                    />
-                  )}
-
-                  {node.fx != null && node.fy != null && (
-                    <circle
-                      cx={node.radius * 0.72}
-                      cy={-node.radius * 0.72}
-                      r={4.5}
-                      fill="#fbbf24"
-                      stroke="#090b12"
-                      strokeWidth={1.5}
-                    />
-                  )}
-
-                </g>
-              );
-            })}
-          </g>
-
-          {/* Layer 2b: Name pills above every node so neighbours never cover them */}
-          <g className="pointer-events-none">
-            {namePills.map(({ node, char, isHovered, isHighlighted, displayName, pillW }) => {
-              const uMeta = UNIVERSES[char.universe];
-              return (
-                <g
-                  key={`name-${node.id}`}
-                  transform={`translate(${node.x.toFixed(1)}, ${node.y.toFixed(1)})`}
-                  style={{ opacity: hasSpotlight && !isHighlighted ? 0.14 : 1 }}
-                >
-                  
-                  <g
-                    transform={`translate(0, ${node.radius + 16 * nameScale}) scale(${nameScale})`}
-                    className="pointer-events-none"
-                  >
-                    <rect
-                      x={-pillW / 2}
-                      y={-10}
-                      width={pillW}
-                      height={20}
-                      rx={10}
-                      fill="#080c17"
-                      fillOpacity={isHovered ? 0.96 : 0.9}
-                      stroke={
-                        isHovered ? uMeta.color : 'rgba(148,163,184,0.24)'
-                      }
-                      strokeWidth={0.95}
-                    />
-                    <text
-                      y={3.8}
-                      textAnchor="middle"
-                      fill={
-                        isHovered
-                          ? '#ffffff'
-                          : char.external
-                            ? '#cbd5e1'
-                            : '#f1f5f9'
-                      }
-                      style={{
-                        fontSize: node.radius >= 34 ? '11.5px' : '10.5px',
-                        fontWeight: char.isMain ? 600 : 500,
-                      }}
-                    >
-                      {displayName}
-                    </text>
-                  </g>
-                </g>
-              );
-            })}
-          </g>
-
-          {/* Layer 3: keep the clickable symbols a readable size as the map zooms. */}
-          <g>
-            {annotations.map(({ link, color, Icon, title, x, y, isHighlighted, opacity }) => {
-              const active = selectedEdgeId === link.id || hoveredEdgeId === link.id;
-              const text = link.data.label.length > 28 ? link.data.label.slice(0, 26) + '…' : link.data.label;
-              const width = Math.max(48, text.length * 6.4 + 20);
-              return (
-                <g
-                  key={link.id}
-                  transform={`translate(${x},${y}) scale(${annotationScale})`}
-                  className="cursor-pointer"
-                  opacity={isHighlighted ? 1 : showLabels ? opacity : 0.75}
-                  role="button"
-                  aria-label={title}
-                  tabIndex={0}
-                  onMouseEnter={() => setHoveredEdgeId(link.id)}
-                  onMouseLeave={() => setHoveredEdgeId(null)}
-                  onClick={() => onSelectEdge(link.id)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelectEdge(link.id);
-                    }
-                  }}
-                >
-                  <title>{title}</title>
-                  {showLabels ? (
-                    <>
-                      <rect x={-width / 2} y={-10.5} width={width} height={21} rx={10.5}
-                        fill="#080c17" stroke={color} strokeOpacity={active ? 1 : 0.55} />
-                      <text y={3.8} textAnchor="middle" fill="#f1f5f9" fontSize="10.5" fontWeight="600">
-                        {text}
-                      </text>
-                    </>
-                  ) : (
-                    <>
-                      <circle r={badgeRadius} stroke={color} strokeOpacity={active ? 1 : 0.7}
-                        fill={active ? color : '#111625'} />
-                      <Icon x={-badgeRadius * 0.6} y={-badgeRadius * 0.6} size={badgeRadius * 1.2}
-                        color={active ? '#090b12' : color} strokeWidth={1.8} pointerEvents="none" />
-                    </>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-          {selectedNode && (
-            <g className="pointer-events-none" aria-hidden="true"
-              transform={`translate(${selectedNode.x},${selectedNode.y}) scale(${1 / zoomK})`}>
-              <circle r={selectedRadius + 3} stroke="#f2cd91" fill="none" />
-              <circle r={ringRadius} stroke="#f2cd91" strokeOpacity={0.7} fill="none" />
-              {Array.from({ length: 8 }, (_, i) => (
-                <path key={i} d="M0 -3.5 3 0 0 3.5 -3 0Z" fill="#f2cd91"
-                  transform={`rotate(${i * 45}) translate(0,${-ringRadius})`} />
-              ))}
-              <text textAnchor="middle" dominantBaseline="central" y={selectedNameY}
-                fill="#ffdcab" stroke="#090b12" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke"
-                style={{ fontFamily: 'Georgia, serif', fontSize: zoomK < 0.65 ? 14 : 19 }}>
-                {selectedNode.data.name}
-              </text>
-            </g>
-          )}
+        <g transform={camera.transformStr}>
+          {layoutMode === 'clustered' && <ClusterIslands badges={clusterBadges} badgeScale={badgeScale} />}
+          <EdgeCurves edges={computedEdges} zoomK={zoomK} onHoverEdge={setHoveredEdgeId} onSelectEdge={onSelectEdge} />
+          <PortraitLayer
+            nodes={renderNodes}
+            selectedCharacterId={selectedCharacterId}
+            hoveredNodeId={hoveredNodeId}
+            focusCharacterId={focusCharacterId}
+            highlightedNodes={highlightedNodes}
+            hasSpotlight={hasSpotlight}
+            onPointerDown={onNodePointerDown}
+            onHoverNode={setHoveredNodeId}
+            onActivate={selectPortrait}
+          />
+          <NamePillLayer pills={namePills} nameScale={nameScale} hasSpotlight={hasSpotlight} />
+          <AnnotationLayer
+            annotations={annotations}
+            showLabels={showLabels}
+            annotationScale={annotationScale}
+            badgeRadius={badgeRadius}
+            selectedEdgeId={selectedEdgeId}
+            hoveredEdgeId={hoveredEdgeId}
+            onHoverEdge={setHoveredEdgeId}
+            onSelectEdge={onSelectEdge}
+          />
+          {selectedNode && <SelectionRing node={selectedNode} zoomK={zoomK} sel={sel} />}
         </g>
       </svg>
 
@@ -1579,7 +326,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
               <div className="h-px bg-white/10" />
               <button
                 type="button"
-                onClick={() => focusSingleNode(selectedCharacterId)}
+                onClick={() => camera.centreOnNode(selectedCharacterId)}
                 title="Center on selected character"
                 className="flex h-9 w-9 items-center justify-center text-amber-300 transition hover:bg-amber-400/15 hover:text-amber-200"
               >

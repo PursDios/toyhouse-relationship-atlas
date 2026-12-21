@@ -10,7 +10,8 @@
     "prototype": "npm run build && node scripts/export-prototype.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "validate": "node scripts/validate-data.mjs"
+    "validate": "node scripts/validate-data.mjs",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "d3-force": "^3.0.0",
