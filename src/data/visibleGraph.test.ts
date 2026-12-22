@@ -13,9 +13,9 @@ const defaults: VisibleGraphFilters = {
   owner: 'all', universe: 'all', district: 'all', external: true, solo: true,
 };
 
-test('default filters show 99 characters and 93 relationships', () => {
+test('default filters show 101 characters and 93 relationships', () => {
   const g = computeVisibleGraph(dataset, defaults, all, null);
-  assert.equal(g.visibleCharacters.length, 99);
+  assert.equal(g.visibleCharacters.length, 101);
   assert.equal(g.visibleRelationships.length, 93);
 });
 
@@ -38,7 +38,7 @@ test('private links filter independently of their public type in overview and fo
 test('owner filter keeps owned characters and externals linked to them', () => {
   const g = computeVisibleGraph(dataset, { ...defaults, owner: 'bamitzevil' }, all, null);
   const ids = new Set(g.visibleCharacters.map((c: any) => c.id));
-  assert.ok(g.visibleCharacters.length < 99);
+  assert.ok(g.visibleCharacters.length < 101);
   assert.ok(g.visibleCharacters.every((c: any) => c.owner === 'bamitzevil' || c.external));
   assert.ok(g.visibleRelationships.every((r: any) => ids.has(r.source) && ids.has(r.target)));
 });
@@ -58,7 +58,7 @@ test('focus shows the character and its direct neighbours only', () => {
 
 test('hiding solo characters drops unconnected nodes', () => {
   const g = computeVisibleGraph(dataset, { ...defaults, solo: false }, all, null);
-  assert.ok(g.visibleCharacters.length <= 99);
+  assert.ok(g.visibleCharacters.length <= 101);
   const linked = new Set(g.visibleRelationships.flatMap((r: any) => [r.source, r.target]));
   assert.ok(g.visibleCharacters.every((c: any) => linked.has(c.id)));
 });

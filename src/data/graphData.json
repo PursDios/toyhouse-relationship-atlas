@@ -12,7 +12,7 @@
         "url": "https://toyhou.se/SleepiiRosiie/characters"
       }
     ],
-    "updatedAt": "2026-12-21"
+    "updatedAt": "2026-12-22"
   },
   "characters": [
     {
@@ -55,7 +55,7 @@
       "owner": "bamitzevil",
       "external": false,
       "isMain": true,
-      "tags": ["Suit", "Main", "Gay", "Shark", "Animalborn"],
+      "tags": ["Suit", "Main", "Gay", "Shark", "Autistic", "Animalborn"],
       "gender": "CIS Man",
       "age": "29",
       "race": "Animalborn (Deer-Shark Mix)",
@@ -349,8 +349,12 @@
       "owner": "bamitzevil",
       "external": false,
       "isMain": false,
-      "tags": ["Red", "Nerd", "Uni", "Caveborn"],
+      "tags": ["Red", "Nerd", "Uni", "Autistic", "Caveborn"],
+      "gender": "CIS Man",
+      "age": "18",
+      "height": "5ft 7",
       "race": "Caveborn",
+      "quote": "Erm Achk-ually!",
       "role": "University Student / PC Shop Worker",
       "summary": "Caveborn university student in the Uni District. Works alongside his older cousin Axel Knighton at his dad Ron Cook's PC shop."
     },
@@ -401,6 +405,38 @@
       "tags": ["Blue", "Alt", "Skyborn"],
       "race": "Skyborn",
       "summary": "Skyborn character in the Uni District."
+    },
+    {
+      "id": "matt-farrier",
+      "toyhouseId": "43374188",
+      "name": "Matt Farrier",
+      "shortName": "Matt Farrier",
+      "url": "https://toyhou.se/43374188.matt-farrier",
+      "avatar": "https://f2.toyhou.se/file/f2-toyhou-se/characters/43374188",
+      "universe": "tales-of-lumina",
+      "group": "Ruwood",
+      "owner": "bamitzevil",
+      "external": false,
+      "isMain": false,
+      "tags": ["Horse", "Animalborn"],
+      "race": "Animalborn (Horse)",
+      "summary": "Animalborn character in Ruwood."
+    },
+    {
+      "id": "stacy-angel-adams",
+      "toyhouseId": "43374163",
+      "name": "Stacy 'Angel' Adams",
+      "shortName": "Angel Adams",
+      "url": "https://toyhou.se/43374163.stacy-angel-adams",
+      "avatar": "https://f2.toyhou.se/file/f2-toyhou-se/characters/43374163",
+      "universe": "tales-of-lumina",
+      "group": "Lumina",
+      "owner": "bamitzevil",
+      "external": false,
+      "isMain": false,
+      "tags": ["Skyborn"],
+      "race": "Skyborn",
+      "summary": "Skyborn character in Lumina."
     },
     {
       "id": "sam-howls",

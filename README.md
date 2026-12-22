@@ -2,7 +2,7 @@
 
 An interactive, zero-cost static web app that maps the characters, shared *Lumina* world, universes, and relationships from [bamitzevil](https://toyhou.se/bamitzevil/characters) and [SleepiiRosiie](https://toyhou.se/SleepiiRosiie/characters) on Toyhou.se.
 
-- **94 owned characters** (**31** `bamitzevil` + **63** `SleepiiRosiie`) across the shared **Lumina** districts (*The Ashworths*, *Ruwood*, *Uni District*, *Highstreet*, *Lumina*, *Tidecrest*, *Mamoor*) plus *BirdCage*, *Comba Corporation*, *Minecraft (Windsors)*, *Fantasy World*, *Dungeons & Dragons*, *Plushii Pile*, and *Unsorted / Misc* (including `Misc — idk`, excluding *Art Summary's* and *For Sale*).
+- **96 owned characters** (**33** `bamitzevil` + **63** `SleepiiRosiie`) across the shared **Lumina** districts (*The Ashworths*, *Ruwood*, *Uni District*, *Highstreet*, *Lumina*, *Tidecrest*, *Mamoor*) plus *BirdCage*, *Comba Corporation*, *Minecraft (Windsors)*, *Fantasy World*, *Dungeons & Dragons*, *Plushii Pile*, and *Unsorted / Misc* (including `Misc — idk`, excluding *Art Summary's* and *For Sale*).
 - **5 lore-mentioned / external characters** (toggleable right in the app).
 - **80+ mapped relationships** including cross-creator ties, curved obstacle-dodging Bezier edges, staggered dual-perspective labels, degree-scaled character circles, heart meters, and profile lore pulled from Toyhou.se.
 - **No backend, no database, no cost** — runs 100% client-side and deploys automatically to GitHub Pages via GitHub Actions.
